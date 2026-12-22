@@ -91,6 +91,8 @@ dependencies {
     //hilt
     implementation(libs.hilt.android)
     ksp(libs.hilt.android.compiler)
+    // Dagger 2.61 bundles an older kotlin-metadata-jvm (max 2.4.0); force one matching Kotlin 2.5.0
+    ksp(libs.kotlin.metadata.jvm)
     implementation(libs.androidx.hilt.navigation.compose)
 
     //encrypted shared prefs

@@ -81,6 +81,7 @@ import com.blacksmith.quranlib.data.util.component.ComposableLifecycle
 import com.blacksmith.quranlib.data.util.helper.toDP
 import com.blacksmith.quranlib.data.util.helper.toSP
 import com.blacksmith.quranlib.presentation.quranScreen.QuranPageCanvasModeScreen
+import com.blacksmith.quranlib.presentation.quranScreen.QuranPageTextModeScreen
 import com.blacksmith.quranlib.presentation.quranScreen.WordMenuPositionProvider
 import com.blacksmith.quranlib.presentation.theme.Black
 import com.blacksmith.quranlib.presentation.theme.White
@@ -307,7 +308,7 @@ fun Content(
                     ),
                     pageBackground = bgColor,
                     ayahNumberColor = Color(viewModel.ayahNumberColor.toColorInt()),
-                    highlightType = viewModel.highlightType,
+//                    highlightType = viewModel.highlightType,
                     isSurahClickable = viewModel.isEnableSuraClick,
                     isFontBold = viewModel.isBoldFont,
                     fontScale = viewModel.fontScale,

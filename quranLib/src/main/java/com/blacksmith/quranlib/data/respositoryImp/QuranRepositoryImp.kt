@@ -7,10 +7,13 @@ import com.blacksmith.quranlib.data.local.database.DatabaseProvider
 import com.blacksmith.quranlib.data.model.AyaModel
 import com.blacksmith.quranlib.data.model.JuzIndexItem
 import com.blacksmith.quranlib.data.model.PageEntity
+import com.blacksmith.quranlib.data.model.QuarterIndexItem
 import com.blacksmith.quranlib.data.model.SurahIndexEntry
 import com.blacksmith.quranlib.data.model.SurahListItem
 import com.blacksmith.quranlib.data.model.WordEntity
 import com.blacksmith.quranlib.data.util.QuranDownloadManager
+import com.blacksmith.quranlib.data.util.buildQuarters
+import com.blacksmith.quranlib.data.util.fixSurahNames
 import com.blacksmith.quranlib.domain.parseFromJson
 import com.blacksmith.quranlib.domain.remote.QuranRepository
 import com.blacksmith.quranlib.domain.response.QuranFileResponseModel
@@ -40,17 +43,26 @@ class QuranRepositoryImp @Inject constructor(
 
             val cursor = db.rawQuery("SELECT * FROM pages_v4", null)
             cursor.use {
+                // Looked up once, not for each of the thousands of rows.
+                val pageNumber = it.getColumnIndexOrThrow("page_number")
+                val lineNumber = it.getColumnIndexOrThrow("line_number")
+                val lineType = it.getColumnIndexOrThrow("line_type")
+                val isCentered = it.getColumnIndexOrThrow("is_centered")
+                val firstWordId = it.getColumnIndexOrThrow("first_word_id")
+                val lastWordId = it.getColumnIndexOrThrow("last_word_id")
+                val surahNumber = it.getColumnIndexOrThrow("surah_number")
+                val chapterNumber = it.getColumnIndexOrThrow("chapter_number")
                 while (it.moveToNext()) {
                     list.add(
                         PageEntity(
-                            page_number = it.getInt(it.getColumnIndexOrThrow("page_number")),
-                            line_number = it.getInt(it.getColumnIndexOrThrow("line_number")),
-                            line_type = it.getString(it.getColumnIndexOrThrow("line_type")),
-                            is_centered = it.getInt(it.getColumnIndexOrThrow("is_centered")),
-                            first_word_id = it.getInt(it.getColumnIndexOrThrow("first_word_id")),
-                            last_word_id = it.getInt(it.getColumnIndexOrThrow("last_word_id")),
-                            surah_number = it.getInt(it.getColumnIndexOrThrow("surah_number")),
-                            chapter_number = it.getInt(it.getColumnIndexOrThrow("chapter_number"))
+                            page_number = it.getInt(pageNumber),
+                            line_number = it.getInt(lineNumber),
+                            line_type = it.getString(lineType),
+                            is_centered = it.getInt(isCentered),
+                            first_word_id = it.getInt(firstWordId),
+                            last_word_id = it.getInt(lastWordId),
+                            surah_number = it.getInt(surahNumber),
+                            chapter_number = it.getInt(chapterNumber)
                         )
                     )
                 }
@@ -63,17 +75,26 @@ class QuranRepositoryImp @Inject constructor(
         val list = mutableListOf<WordEntity>()
         val cursor = db.rawQuery("SELECT * FROM words", null)
         cursor.use {
+            // Looked up once, not for each of the thousands of rows.
+            val id = it.getColumnIndexOrThrow("id")
+            val location = it.getColumnIndexOrThrow("location")
+            val surah = it.getColumnIndexOrThrow("surah")
+            val ayah = it.getColumnIndexOrThrow("ayah")
+            val word = it.getColumnIndexOrThrow("word")
+            val glyphV2 = it.getColumnIndexOrThrow("glyph_v2")
+            val glyphV4 = it.getColumnIndexOrThrow("glyph_v4")
+            val wordText = it.getColumnIndexOrThrow("word_text")
             while (it.moveToNext()) {
                 list.add(
                     WordEntity(
-                        id = it.getInt(it.getColumnIndexOrThrow("id")),
-                        location = it.getString(it.getColumnIndexOrThrow("location")),
-                        surah = it.getInt(it.getColumnIndexOrThrow("surah")),
-                        ayah = it.getInt(it.getColumnIndexOrThrow("ayah")),
-                        word = it.getInt(it.getColumnIndexOrThrow("word")),
-                        glyphV2 = it.getString(it.getColumnIndexOrThrow("glyph_v2")),
-                        glyphV4 = it.getString(it.getColumnIndexOrThrow("glyph_v4")),
-                        wordText = it.getString(it.getColumnIndexOrThrow("word_text"))
+                        id = it.getInt(id),
+                        location = it.getString(location),
+                        surah = it.getInt(surah),
+                        ayah = it.getInt(ayah),
+                        word = it.getInt(word),
+                        glyphV2 = it.getString(glyphV2),
+                        glyphV4 = it.getString(glyphV4),
+                        wordText = it.getString(wordText)
                     )
                 )
             }
@@ -90,6 +111,7 @@ class QuranRepositoryImp @Inject constructor(
                 .bufferedReader().use { it.readText() }
             quranFileResponseModel =
                 parseFromJson<QuranFileResponseModel>(quranText) ?: QuranFileResponseModel()
+            fixSurahNames(quranFileResponseModel)
             _cachedQuranData = quranFileResponseModel
         } catch (e: IOException) {
             e.printStackTrace()
@@ -194,6 +216,9 @@ class QuranRepositoryImp @Inject constructor(
                 )
             }
         }
+
+    override suspend fun getQuarters(context: Context): List<QuarterIndexItem> =
+        withContext(Dispatchers.IO) { buildQuarters(getQuranData(context)) }
 
     override suspend fun getSurahList(context: Context): List<SurahListItem> =
         withContext(Dispatchers.IO) {

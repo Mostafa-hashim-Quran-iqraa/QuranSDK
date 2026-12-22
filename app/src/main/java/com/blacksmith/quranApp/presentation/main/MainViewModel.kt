@@ -1,6 +1,7 @@
 package com.blacksmith.quranApp.presentation.main
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +30,9 @@ open class MainViewModel @Inject constructor(
     var isEnableJuzClick by mutableStateOf(false)
     var isEnableSuraClick by mutableStateOf(false)
     var isBoldFont by mutableStateOf(true)
+    var fontScale by mutableFloatStateOf(1f)
+    var showHeader by mutableStateOf(true)
+    var showQuarterToast by mutableStateOf(true)
     var quranPagesVersion by mutableIntStateOf(QuranConstants.VERSION_KING_FAHD_1441)
 
     init {

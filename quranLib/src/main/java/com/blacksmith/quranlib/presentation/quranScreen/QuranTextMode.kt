@@ -23,11 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,7 +32,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,7 +40,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInWindow
@@ -55,17 +51,15 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
 import com.blacksmith.quranlib.R
 import com.blacksmith.quranlib.data.model.ChapterModel
 import com.blacksmith.quranlib.data.model.LineModel
@@ -73,22 +67,22 @@ import com.blacksmith.quranlib.data.model.QuranPageModel
 import com.blacksmith.quranlib.data.model.SurahModel
 import com.blacksmith.quranlib.data.model.WordModel
 import com.blacksmith.quranlib.data.util.QuranConstants
-import com.blacksmith.quranlib.data.util.component.ComposableLifecycle
-import com.blacksmith.quranlib.data.util.component.ErrorView
-import com.blacksmith.quranlib.data.util.component.LoaderLottie
-import com.blacksmith.quranlib.data.util.helper.toArabicNumber
 import com.blacksmith.quranlib.data.util.helper.toDP
 import com.blacksmith.quranlib.data.util.helper.toSP
 import com.blacksmith.quranlib.presentation.theme.Black
 import com.blacksmith.quranlib.presentation.theme.GreenDark
 import com.blacksmith.quranlib.presentation.theme.White
-import com.blacksmith.quranlib.presentation.theme.amiri_quran
-import com.blacksmith.quranlib.presentation.theme.colorPrimary
 import com.blacksmith.quranlib.presentation.theme.colorPrimaryMoreLight
 import com.blacksmith.quranlib.presentation.theme.red_light
-import kotlinx.coroutines.CoroutineScope
-import kotlin.collections.get
 
+/**
+ * Mushaf pager made of one text per word, with its own copy menu.
+ *
+ * [showHeader], [headerColor], [showQuarterToast], [navigator], [loadingContent] and [errorContent]
+ * are the same as in [QuranPageCanvasModeScreen].
+ *
+ * @param onShare Called by the menu's Share item with the selected text; without it there is no such item.
+ */
 @Composable
 fun QuranPageTextModeScreen(
     viewModel: QuranViewModel = hiltViewModel(),
@@ -105,229 +99,71 @@ fun QuranPageTextModeScreen(
     isJuzClickable: Boolean = false,
     isFontBold: Boolean = false,
     pageToOpen: Int = 0,
+    showHeader: Boolean = true,
+    headerColor: Color = Color.Unspecified,
+    showQuarterToast: Boolean = false,
+    navigator: QuranPageNavigator? = null,
+    loadingContent: (@Composable (progress: Float?) -> Unit)? = null,
+    errorContent: (@Composable (retry: () -> Unit) -> Unit)? = null,
     onClickJuzName: (ChapterModel) -> Unit = {},
     onClickSurahName: (SurahModel) -> Unit = {},
+    onShare: ((String) -> Unit)? = null,
     onPageChanged: (Int) -> Unit = {},
 ) {
-    val context = LocalContext.current
-    ComposableLifecycle { _, event ->
-        when (event) {
-            Lifecycle.Event.ON_START -> {
-                if (!viewModel.isDataLoaded) viewModel.getData(context, quranPagesVersion)
-            }
-
-            else -> {}
-        }
-    }
-    val coroutineScope = rememberCoroutineScope()
-    val pagerState = rememberPagerState(
-        initialPage =
-            if (pageToOpen <= 0) 0 else
-                if (pageToOpen >= 604) 603 else (pageToOpen - 1),
-        pageCount = { 604 }
-    )
-
-    LaunchedEffect(pageToOpen) {
-        if (pageToOpen > 0) {
-            val targetIndex = pageToOpen.coerceIn(1, 604) - 1
-            // Start loading the target page's font proactively so it is ready
-            // (or loading) by the time the pager animation finishes.
-            viewModel.preloadFontsAround(context, pageToOpen, range = 1)
-            if (targetIndex != pagerState.currentPage) {
-                pagerState.animateScrollToPage(targetIndex)
-            }
-        }
-    }
-    Content(
-        context = context,
-        pagerState = pagerState,
-        coroutineScope = coroutineScope,
+    QuranPagerScaffold(
         viewModel = viewModel,
         quranPagesVersion = quranPagesVersion,
-        isReversePager = isReversePager,
         pageBackground = pageBackground,
         fontColor = fontColor,
-        suraHeaderColor = suraHeaderColor,
-        suraNameColor = suraNameColor,
-        ayahNumberColor = ayahNumberColor,
-        highlightColor = highlightColor,
-        isAyaHighlight = isAyaHighlight,
-        isSurahClickable = isSurahClickable,
-        isJuzClickable = isJuzClickable,
-        onClickJuzName = onClickJuzName,
-        onClickSurahName = onClickSurahName,
-        isFontBold = isFontBold,
+        pageToOpen = pageToOpen,
+        showQuarterToast = showQuarterToast,
+        navigator = navigator,
+        loadingContent = loadingContent,
+        errorContent = errorContent,
         onPageChanged = onPageChanged,
-    )
-}
-
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-fun Content(
-    context: Context = LocalContext.current,
-    pagerState: PagerState,
-    coroutineScope: CoroutineScope,
-    viewModel: QuranViewModel,
-    quranPagesVersion: Int,
-    isReversePager: Boolean,
-    pageBackground: Color,
-    fontColor: Color,
-    ayahNumberColor: Color,
-    suraHeaderColor: Color,
-    suraNameColor: Color,
-    highlightColor: Color,
-    isAyaHighlight: Boolean,
-    isSurahClickable: Boolean,
-    isJuzClickable: Boolean,
-    isFontBold: Boolean,
-    onClickJuzName: (ChapterModel) -> Unit = {},
-    onClickSurahName: (SurahModel) -> Unit = {},
-    onPageChanged: (Int) -> Unit = {},
-) {
-    LaunchedEffect(pagerState.currentPage) {
-        viewModel.preloadFontsAround(context, pagerState.currentPage + 1, range = 3)
-        onPageChanged(pagerState.currentPage + 1)
-    }
-
-    Surface(color = pageBackground, modifier = Modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(pageBackground),
-            contentAlignment = Alignment.Center
-        ) {
-            if (viewModel.isShowLoader) {
-                LoaderLottie(R.raw.loader_circle, colorPrimary, 40, 40)
-                return@Box
+    ) { pagerState ->
+        val context = LocalContext.current
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxSize(),
+            reverseLayout = isReversePager,
+            beyondViewportPageCount = 1,
+        ) { index ->
+            val page = viewModel.quranPageModels.getOrNull(index)
+            if (page == null) {
+                Box(modifier = Modifier.fillMaxSize())
+                return@HorizontalPager
             }
-            if (viewModel.isShowError) {
-                ErrorView(
-                    title = "Error",
-                    message = "Error",
-                    onClick = { viewModel.getData(context, quranPagesVersion) },
-                )
-                return@Box
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(bottom = 10.dp)
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalAlignment = Alignment.Start,
-                    verticalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    HorizontalPager(
-                        state = pagerState,
-                        modifier = Modifier.fillMaxSize(),
-                        reverseLayout = isReversePager,
-                        beyondViewportPageCount = 1
-                    ) { currentPage ->
-                        if (currentPage < viewModel.quranPageModels.size) {
-                            val pageModel = remember(currentPage) {
-                                viewModel.quranPageModels[currentPage]
-                            }
-                            val pageNumber = remember(currentPage) {
-                                toArabicNumber(currentPage + 1)
-                            }
-
-                            Column(
-                                modifier = Modifier.fillMaxSize(),
-                                verticalArrangement = Arrangement.SpaceBetween,
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .padding(horizontal = 10.dp)
-                                        .fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    val chapterName = remember(pageModel) {
-                                        pageModel.chapterModel.name_ar ?: ""
-                                    }
-                                    Text(
-                                        text = chapterName,
-                                        color = fontColor,
-                                        fontSize = 14.toSP,
-                                        fontFamily = amiri_quran,
-                                        textAlign = TextAlign.Center,
-                                        textDecoration = if (isJuzClickable) TextDecoration.Underline else TextDecoration.None,
-                                        modifier = Modifier.clickable {
-                                            if (isJuzClickable) onClickJuzName.invoke(pageModel.chapterModel)
-                                        }
-                                    )
-                                    val surahName = remember(pageModel) {
-                                        pageModel.surahModel.name_ar ?: ""
-                                    }
-                                    Text(
-                                        text = surahName,
-                                        color = fontColor,
-                                        fontSize = 14.toSP,
-                                        fontFamily = amiri_quran,
-                                        textAlign = TextAlign.Center,
-                                        textDecoration = if (isSurahClickable) TextDecoration.Underline else TextDecoration.None,
-                                        modifier = Modifier.clickable {
-                                            if (isSurahClickable) onClickSurahName.invoke(
-                                                pageModel.surahModel
-                                            )
-                                        }
-                                    )
-                                }
-
-                                val fontReady = viewModel.fontReadyState[currentPage + 1]
-                                val typeface = remember(currentPage, fontReady) {
-                                    viewModel.getTypefaceForPage(context, currentPage + 1)
-                                }
-
-                                if (typeface != null) {
-                                    val quranFont = remember(typeface) { FontFamily(typeface) }
-                                    Page(
-                                        context = context,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .weight(1f),
-                                        viewModel = viewModel,
-                                        pageModel = pageModel,
-                                        currentPage = currentPage,
-                                        fontColor = fontColor,
-                                        ayahNumberColor = ayahNumberColor,
-                                        quranFont = quranFont,
-                                        suraHeaderColor = suraHeaderColor,
-                                        suraNameColor = suraNameColor,
-                                        highlightColor = highlightColor,
-                                        isAyaHighlight = isAyaHighlight,
-                                        isFontBold = isFontBold,
-                                    )
-                                } else {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .weight(1f),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        CircularProgressIndicator(
-                                            color = suraHeaderColor,
-                                            modifier = Modifier.size(32.dp),
-                                            strokeWidth = 2.dp
-                                        )
-                                    }
-                                }
-
-                                Text(
-                                    color = fontColor,
-                                    text = pageNumber,
-                                    fontFamily = amiri_quran,
-                                    fontSize = 14.toSP,
-                                )
-                            }
-                        } else {
-                            Box(modifier = Modifier.fillMaxSize())
-                        }
-                    }
+            QuranPageFrame(
+                page = page,
+                fontColor = fontColor,
+                showHeader = showHeader,
+                headerColor = headerColor,
+                isJuzClickable = isJuzClickable,
+                isSurahClickable = isSurahClickable,
+                onClickJuzName = onClickJuzName,
+                onClickSurahName = onClickSurahName,
+            ) { modifier ->
+                val typeface = rememberPageTypeface(viewModel, context, index)
+                if (typeface == null) {
+                    PageSpinner(suraHeaderColor, modifier)
+                } else {
+                    Page(
+                        context = context,
+                        modifier = modifier,
+                        viewModel = viewModel,
+                        pageModel = page,
+                        currentPage = index,
+                        fontColor = fontColor,
+                        ayahNumberColor = ayahNumberColor,
+                        quranFont = remember(typeface) { FontFamily(typeface) },
+                        suraHeaderColor = suraHeaderColor,
+                        suraNameColor = suraNameColor,
+                        highlightColor = highlightColor,
+                        isAyaHighlight = isAyaHighlight,
+                        isFontBold = isFontBold,
+                        onShare = onShare,
+                    )
                 }
             }
         }
@@ -350,6 +186,7 @@ fun Page(
     highlightColor: Color,
     isAyaHighlight: Boolean,
     isFontBold: Boolean,
+    onShare: ((String) -> Unit)? = null,
 ) {
     val density = LocalDensity.current
     val screenWidth = remember { Resources.getSystem().displayMetrics.widthPixels }
@@ -378,12 +215,6 @@ fun Page(
         } else {
             selectedWord?.let { "${it.wordText}\nسورة ${it.surahName} - آية ${it.ayah}" } ?: ""
         }
-    }
-
-    val boldTextStyle = remember(isFontBold, fontColor) {
-        if (isFontBold) TextStyle(
-            shadow = Shadow(color = fontColor, offset = Offset(0.9f, 0.9f), blurRadius = 0f)
-        ) else TextStyle.Default
     }
 
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
@@ -544,123 +375,8 @@ fun Page(
                                             .fillMaxWidth()
                                             .graphicsLayer { clip = false }) {
 
-                                        if (line.isCentered) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.Center,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                words.forEach { word ->
-                                                    key(word.id) {
-                                                        val isWordSelected =
-                                                            word.id in lineHighlightedIds
-                                                        val isAyahNum =
-                                                            word.wordText.isNotEmpty() &&
-                                                                    word.wordText.all { it in '٠'..'٩' }
-
-                                                        WordText(
-                                                            modifier = Modifier
-                                                                .graphicsLayer {
-                                                                    clip = false
-                                                                }
-                                                                .onGloballyPositioned { coords ->
-                                                                    if (isWordSelected) {
-                                                                        wordBounds[word.id] =
-                                                                            coords.boundsInWindow()
-                                                                    }
-                                                                },
-                                                            word = word,
-                                                            fontFamily = quranFont,
-                                                            fontColor = if (isAyahNum) ayahNumberColor else fontColor,
-                                                            textStyle = boldTextStyle,
-                                                            fontSize = fontSize,
-                                                            onClick = {
-                                                                if (showMenu) return@WordText
-                                                                clearSelection()
-                                                            },
-                                                            onLongClick = {
-                                                                clearSelection()
-                                                                if (isAyaHighlight) selectedAyah =
-                                                                    word.ayah
-                                                                else selectedWord = word
-                                                                selectedSurah = word.surahId
-                                                                showMenu = true
-                                                            }
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        } else {
-                                            Layout(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                content = {
-                                                    words.forEach { word ->
-                                                        key(word.id) {
-                                                            val isWordSelected =
-                                                                word.id in lineHighlightedIds
-                                                            val isAyahNum =
-                                                                word.wordText.isNotEmpty() &&
-                                                                        word.wordText.all { it in '٠'..'٩' }
-
-                                                            WordText(
-                                                                modifier = Modifier
-                                                                    .graphicsLayer {
-                                                                        clip = false
-                                                                    }
-                                                                    .onGloballyPositioned { coords ->
-                                                                        if (isWordSelected) {
-                                                                            wordBounds[word.id] =
-                                                                                coords.boundsInWindow()
-                                                                        }
-                                                                    },
-                                                                word = word,
-                                                                fontFamily = quranFont,
-                                                                fontColor = if (isAyahNum) ayahNumberColor else fontColor,
-                                                                textStyle = boldTextStyle,
-                                                                fontSize = fontSize,
-                                                                onClick = {
-                                                                    if (showMenu) return@WordText
-                                                                    clearSelection()
-                                                                },
-                                                                onLongClick = {
-                                                                    clearSelection()
-                                                                    if (isAyaHighlight) selectedAyah =
-                                                                        word.ayah
-                                                                    else selectedWord = word
-                                                                    selectedSurah = word.surahId
-                                                                    showMenu = true
-                                                                }
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            ) { measurables, constraints ->
-                                                val placeables = measurables.map {
-                                                    it.measure(constraints.copy(minWidth = 0))
-                                                }
-                                                val totalWordsWidth =
-                                                    placeables.sumOf { it.width }
-                                                val gaps =
-                                                    (placeables.size - 1).coerceAtLeast(1)
-                                                val spacing =
-                                                    ((constraints.maxWidth - totalWordsWidth) / gaps)
-                                                        .coerceAtLeast(0)
-                                                val rowHeight = placeables.maxOf { it.height }
-
-                                                layout(constraints.maxWidth, rowHeight) {
-                                                    var x = 0
-                                                    placeables.forEach { placeable ->
-                                                        placeable.placeRelative(
-                                                            x,
-                                                            (rowHeight - placeable.height) / 2
-                                                        )
-                                                        x += placeable.width + spacing
-                                                    }
-                                                }
-                                            }
-                                        }
-
                                         // ── Canvas: highlight متصل على الكلمات المختارة فقط ──
+                                        // Before the words, so it stays behind them.
                                         if (lineHighlightedIds.isNotEmpty()) {
                                             val boundsForLine =
                                                 lineHighlightedIds.mapNotNull { wordBounds[it] }
@@ -705,6 +421,122 @@ fun Page(
                                                 }
                                             }
                                         }
+
+                                        if (line.isCentered) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.Center,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                words.forEach { word ->
+                                                    key(word.id) {
+                                                        val isWordSelected =
+                                                            word.id in lineHighlightedIds
+                                                        val isAyahNum =
+                                                            word.wordText.isNotEmpty() &&
+                                                                    word.wordText.all { it in '٠'..'٩' }
+
+                                                        WordText(
+                                                            modifier = Modifier
+                                                                .graphicsLayer {
+                                                                    clip = false
+                                                                }
+                                                                .onGloballyPositioned { coords ->
+                                                                    if (isWordSelected) {
+                                                                        wordBounds[word.id] =
+                                                                            coords.boundsInWindow()
+                                                                    }
+                                                                },
+                                                            word = word,
+                                                            fontFamily = quranFont,
+                                                            fontColor = if (isAyahNum) ayahNumberColor else fontColor,
+                                                            isBold = isFontBold,
+                                                            fontSize = fontSize,
+                                                            onClick = {
+                                                                if (showMenu) return@WordText
+                                                                clearSelection()
+                                                            },
+                                                            onLongClick = {
+                                                                clearSelection()
+                                                                if (isAyaHighlight) selectedAyah =
+                                                                    word.ayah
+                                                                else selectedWord = word
+                                                                selectedSurah = word.surahId
+                                                                showMenu = true
+                                                            }
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        } else {
+                                            Layout(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                content = {
+                                                    words.forEach { word ->
+                                                        key(word.id) {
+                                                            val isWordSelected =
+                                                                word.id in lineHighlightedIds
+                                                            val isAyahNum =
+                                                                word.wordText.isNotEmpty() &&
+                                                                        word.wordText.all { it in '٠'..'٩' }
+
+                                                            WordText(
+                                                                modifier = Modifier
+                                                                    .graphicsLayer {
+                                                                        clip = false
+                                                                    }
+                                                                    .onGloballyPositioned { coords ->
+                                                                        if (isWordSelected) {
+                                                                            wordBounds[word.id] =
+                                                                                coords.boundsInWindow()
+                                                                        }
+                                                                    },
+                                                                word = word,
+                                                                fontFamily = quranFont,
+                                                                fontColor = if (isAyahNum) ayahNumberColor else fontColor,
+                                                                isBold = isFontBold,
+                                                                fontSize = fontSize,
+                                                                onClick = {
+                                                                    if (showMenu) return@WordText
+                                                                    clearSelection()
+                                                                },
+                                                                onLongClick = {
+                                                                    clearSelection()
+                                                                    if (isAyaHighlight) selectedAyah =
+                                                                        word.ayah
+                                                                    else selectedWord = word
+                                                                    selectedSurah = word.surahId
+                                                                    showMenu = true
+                                                                }
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            ) { measurables, constraints ->
+                                                val placeables = measurables.map {
+                                                    it.measure(constraints.copy(minWidth = 0))
+                                                }
+                                                val totalWordsWidth =
+                                                    placeables.sumOf { it.width }
+                                                val gaps =
+                                                    (placeables.size - 1).coerceAtLeast(1)
+                                                val spacing =
+                                                    ((constraints.maxWidth - totalWordsWidth) / gaps)
+                                                        .coerceAtLeast(0)
+                                                val rowHeight = placeables.maxOf { it.height }
+
+                                                layout(constraints.maxWidth, rowHeight) {
+                                                    var x = 0
+                                                    placeables.forEach { placeable ->
+                                                        placeable.placeRelative(
+                                                            x,
+                                                            (rowHeight - placeable.height) / 2
+                                                        )
+                                                        x += placeable.width + spacing
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -727,7 +559,7 @@ fun Page(
                         .border(1.dp, Color.LightGray, RoundedCornerShape(8.dp))
                 ) {
                     Text(
-                        text = "Copy",
+                        text = stringResource(R.string.quran_copy),
                         color = Black,
                         modifier = Modifier
                             .clickable {
@@ -739,15 +571,18 @@ fun Page(
                             }
                             .padding(12.dp)
                     )
-                    Text(
-                        text = "Share",
-                        color = Black,
-                        modifier = Modifier
-                            .clickable {
-                                clearSelection()
-                            }
-                            .padding(12.dp)
-                    )
+                    if (onShare != null) {
+                        Text(
+                            text = stringResource(R.string.quran_share),
+                            color = Black,
+                            modifier = Modifier
+                                .clickable {
+                                    onShare(selectedText)
+                                    clearSelection()
+                                }
+                                .padding(12.dp)
+                        )
+                    }
                 }
             }
         }
@@ -762,24 +597,43 @@ private fun WordText(
     word: WordModel,
     fontFamily: FontFamily,
     fontColor: Color,
-    textStyle: TextStyle,
+    isBold: Boolean,
     fontSize: TextUnit,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
-    Text(
-        text = word.glyph,
-        color = fontColor,
-        style = textStyle,
-        fontFamily = fontFamily,
-        fontSize = fontSize,
+    val stroke = with(LocalDensity.current) { fontSize.toPx() } * QURAN_BOLD_STROKE
+    Box(
         modifier = modifier
             .graphicsLayer { clip = false }
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
             )
-    )
+    ) {
+        GlyphText(word, fontColor, fontFamily, fontSize)
+        // The Mushaf fonts have no bold weight: an outline over the letters thickens them.
+        if (isBold) {
+            GlyphText(
+                word, fontColor, fontFamily, fontSize,
+                TextStyle(drawStyle = Stroke(width = stroke, join = StrokeJoin.Round)),
+            )
+        }
+    }
 }
 
-
+@Composable
+private fun GlyphText(
+    word: WordModel,
+    color: Color,
+    fontFamily: FontFamily,
+    fontSize: TextUnit,
+    style: TextStyle = TextStyle.Default,
+) {
+    val gap = with(LocalDensity.current) { (fontSize * QURAN_PART_GAP).toDp() }
+    Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+        word.glyphParts.forEach { part ->
+            Text(text = part, color = color, style = style, fontFamily = fontFamily, fontSize = fontSize)
+        }
+    }
+}

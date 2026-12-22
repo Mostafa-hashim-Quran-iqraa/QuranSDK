@@ -17,6 +17,8 @@ An Android SDK for rendering the Holy Quran (Mushaf) with full customization —
 - 📚 Juz index and Surah list
 - ⬇️ Automatic runtime asset download (DB + JSON + Fonts) with progress UI
 - 🔁 Retry on download failure
+- 🔎 Font size: the page's words flow into more lines and the page scrolls
+- 🌗 Hizb and quarter message when turning to its page
 
 ---
 
@@ -158,11 +160,19 @@ fun QuranPageCanvasModeScreen(
     bookmarkHighlightColor: Color = Color(0x550073C9),
     errorWordLocations: Set<String> = emptySet(),
     errorHighlightColor: Color = Color(0xFFE53935),
+    fontScale: Float = 1f,
+    showHeader: Boolean = true,
+    headerColor: Color = Color.Unspecified,
+    showQuarterToast: Boolean = false,
+    navigator: QuranPageNavigator? = null,
+    loadingContent: (@Composable (progress: Float?) -> Unit)? = null,
+    errorContent: (@Composable (retry: () -> Unit) -> Unit)? = null,
     onClickJuzName: (ChapterModel) -> Unit = {},
     onClickSurahName: (SurahModel) -> Unit = {},
     onWordLongPressed: (highlightType: Int, WordModel, RectF, Int?, List<WordModel>, Int) -> Unit = { _, _, _, _, _, _ -> },
     onWordClicked: (WordModel, Int) -> Unit = { _, _ -> },
     onPageTap: () -> Unit = {},
+    onPageChanged: (Int) -> Unit = {},
 )
 ```
 
@@ -189,11 +199,23 @@ fun QuranPageCanvasModeScreen(
 | `bookmarkHighlightColor` | `Color` | semi-transparent blue | Background color for bookmarked ayas |
 | `errorWordLocations` | `Set<String>` | `emptySet()` | Set of word location strings to highlight as errors |
 | `errorHighlightColor` | `Color` | Red | Text color for error-marked words |
+| `fontScale` | `Float` | `1` | Size of the text. At `1` the page is the printed Mushaf's, line by line. Above it, the page's words flow into more lines and the page scrolls; every page keeps its own words |
+| `showHeader` | `Boolean` | `true` | Shows the juz and surah names above the page |
+| `headerColor` | `Color` | `fontColor` | Color of those names |
+| `showQuarterToast` | `Boolean` | `false` | Shows "ربع الحزب 2" for a moment when the reader turns to the page where it starts |
+| `navigator` | `QuranPageNavigator?` | `null` | `goToPage(50)` moves the pager, also to a page it was sent to before |
+| `loadingContent` | `@Composable (Float?) -> Unit` | SDK's | Replaces the progress screens; gets the progress (0–1) or `null` |
+| `errorContent` | `@Composable (() -> Unit) -> Unit` | SDK's | Replaces the error screens; gets the retry action |
 | `onClickJuzName` | `(ChapterModel) -> Unit` | `{}` | Called when a Juz header is tapped |
 | `onClickSurahName` | `(SurahModel) -> Unit` | `{}` | Called when a Surah name is tapped |
 | `onWordLongPressed` | `(Int, WordModel, RectF, Int?, List<WordModel>, Int) -> Unit` | `{}` | Called on long-press; receives `(highlightType, word, boundingRect, ayaId, allWordsInAya, pageNumber)` |
 | `onWordClicked` | `(WordModel, Int) -> Unit` | `{}` | Called when a word is tapped; receives `(word, pageNumber)` |
 | `onPageTap` | `() -> Unit` | `{}` | Called when the page background is tapped (outside any word) |
+| `onPageChanged` | `(Int) -> Unit` | `{}` | Called with the page on the screen (1–604), also for the first one |
+
+`QuranPageTextModeScreen` also takes `showHeader`, `headerColor`, `showQuarterToast`, `navigator`, `loadingContent` and `errorContent`, and `onShare` for the Share item of its menu.
+
+`QuranSearchUseCase.getQuarters(context)` returns the 240 quarters of the hizbs, with the page, surah and aya each one starts at.
 
 ---
 

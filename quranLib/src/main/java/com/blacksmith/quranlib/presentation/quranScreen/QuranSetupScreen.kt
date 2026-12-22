@@ -53,6 +53,8 @@ import com.blacksmith.quranlib.presentation.theme.colorPrimary
  *
  * @param versionNumber  The Quran print version being used (affects which font pack is downloaded).
  * @param needsFonts     Set to false for data-only screens (Juz index, Surah list, search).
+ * @param loadingContent Replaces the progress screens; gets the progress (0–1), or null when unknown.
+ * @param errorContent   Replaces the error screen; gets the action that tries again.
  * @param setupViewModel Injected automatically via Hilt — no need to pass manually.
  * @param content        The composable content to show once setup is complete.
  */
@@ -61,6 +63,8 @@ fun QuranDataGuard(
     versionNumber: Int = QuranConstants.VERSION_KING_FAHD_1441,
     needsFonts: Boolean = true,
     setupViewModel: QuranSetupViewModel = hiltViewModel(),
+    loadingContent: (@Composable (progress: Float?) -> Unit)? = null,
+    errorContent: (@Composable (retry: () -> Unit) -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -69,7 +73,17 @@ fun QuranDataGuard(
         setupViewModel.checkAndSetup(context, versionNumber, needsFonts)
     }
 
-    when (val s = setupViewModel.state) {
+    val state = setupViewModel.state
+    if (loadingContent != null && state !is QuranSetupState.Done && state !is QuranSetupState.Error) {
+        loadingContent((state as? QuranSetupState.Downloading)?.let { it.progress / 100f })
+        return
+    }
+    if (errorContent != null && state is QuranSetupState.Error) {
+        errorContent { setupViewModel.retry(context, versionNumber, needsFonts) }
+        return
+    }
+
+    when (val s = state) {
         is QuranSetupState.Idle        -> SetupIdleLoader()
         is QuranSetupState.Downloading -> SetupProgressScreen(
             label       = s.label,

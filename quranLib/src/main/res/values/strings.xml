@@ -7,4 +7,10 @@
     <string name="downloading_failed">Downloading Failed</string>
     <string name="preparing_quran_files">Preparing quran files…</string>
     <string name="try_again">Try Again</string>
+    <string name="quran_hizb">Hizb %1$s</string>
+    <string name="quran_hizb_quarter">Quarter of hizb %1$s</string>
+    <string name="quran_hizb_half">Half of hizb %1$s</string>
+    <string name="quran_hizb_three_quarters">Three quarters of hizb %1$s</string>
+    <string name="quran_copy">Copy</string>
+    <string name="quran_share">Share</string>
 </resources>

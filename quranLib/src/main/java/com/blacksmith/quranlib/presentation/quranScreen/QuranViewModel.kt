@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Typeface
+import android.util.Log
 import androidx.annotation.DrawableRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -17,13 +18,13 @@ import androidx.lifecycle.viewModelScope
 import com.blacksmith.quranlib.R
 import com.blacksmith.quranlib.data.model.AyaModel
 import com.blacksmith.quranlib.data.model.ChapterModel
-import com.blacksmith.quranlib.data.model.LineModel
 import com.blacksmith.quranlib.data.model.QuranPageModel
 import com.blacksmith.quranlib.data.model.SurahModel
-import com.blacksmith.quranlib.data.model.WordModel
 import com.blacksmith.quranlib.domain.remote.QuranRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -31,6 +32,8 @@ import javax.inject.Inject
 import androidx.core.graphics.createBitmap
 import com.blacksmith.quranlib.data.util.QuranConstants
 import com.blacksmith.quranlib.data.util.QuranDownloadManager
+import com.blacksmith.quranlib.data.util.buildQuranPages
+import java.util.concurrent.ConcurrentHashMap
 
 @HiltViewModel
 class QuranViewModel @Inject constructor(
@@ -54,21 +57,11 @@ class QuranViewModel @Inject constructor(
             size > MAX_CACHED_FONTS
     }
     var typefaceSuraName: Typeface? = null
-    private val bitmapCache = mutableMapOf<Int, Bitmap>()
+    private val bitmapCache = ConcurrentHashMap<Int, Bitmap>()
     private val _fontCacheLock = Any()
 
     var fontReadyState = mutableStateMapOf<Int, Boolean>()
         private set
-
-    private var _dataVersion = 0
-    private val _layoutComputedPages = mutableSetOf<String>()
-    private val _layoutLock = Any()
-
-    // Cache للـ glyph widths المقاسة بالـ bitmap — key = "fontKey|text|textSizeInt"
-    // Samsung بيكذب على كل الـ APIs (measureText, getTextBounds, getTextPath, getRunAdvance)
-    // بشكل عشوائي لبعض الـ PUA glyphs، فالحل الوحيد الموثوق هو عد الـ pixels.
-    private val _glyphWidthCache = mutableMapOf<String, Float>()
-    private val _glyphCacheLock = Any()
 
     companion object {
         val EMPTY_SURAH = SurahModel()
@@ -77,20 +70,32 @@ class QuranViewModel @Inject constructor(
         const val TOTAL_PAGES = 604
         private const val MAX_CACHED_FONTS = 30
         const val QURAN_LINES_PER_PAGE = 16
+        private const val TAG = "QuranLib"
     }
 
     // ─── Font helpers ─────────────────────────────────────────────────────────
+    /** The page's font, or null while it loads: [fontReadyState] then tells when it is there. */
     fun getTypefaceForPage(context: Context, page: Int): Typeface? {
-        val key = fontFileNameForPage(page)
-        val cached = synchronized(_fontCacheLock) { _typefaceCache[key] }
-        if (cached != null) return cached
-
-        viewModelScope.launch(Dispatchers.IO) {
-            val typeface = loadTypefaceFromStorage(context, key)
-            synchronized(_fontCacheLock) { _typefaceCache[key] = typeface }
-            withContext(Dispatchers.Main) { fontReadyState[page] = true }
-        }
+        cachedTypeface(page)?.let { return it }
+        viewModelScope.launch { loadTypefaceForPage(context, page) }
         return null
+    }
+
+    // The version is in the key: a font of the old one may still be loading when it changes.
+    private fun fontKey(page: Int) = "$pagesVersion/${fontFileNameForPage(page)}"
+
+    private fun cachedTypeface(page: Int): Typeface? =
+        synchronized(_fontCacheLock) { _typefaceCache[fontKey(page)] }
+
+    internal suspend fun loadTypefaceForPage(context: Context, page: Int): Typeface {
+        val typeface = cachedTypeface(page) ?: withContext(Dispatchers.IO) {
+            val key = fontKey(page)
+            val loaded = loadTypefaceFromStorage(context, fontFileNameForPage(page))
+            // Two loads of one page must give one font, or it would be laid out twice.
+            synchronized(_fontCacheLock) { _typefaceCache.getOrPut(key) { loaded } }
+        }
+        withContext(Dispatchers.Main.immediate) { fontReadyState[page] = true }
+        return typeface
     }
 
     fun loadBitmap(context: Context, @DrawableRes resId: Int): Bitmap {
@@ -103,20 +108,11 @@ class QuranViewModel @Inject constructor(
     }
 
     fun getBitmap(context: Context, @DrawableRes resId: Int): Bitmap =
-        bitmapCache.getOrPut(resId) { loadBitmap(context, resId) }
+        bitmapCache.computeIfAbsent(resId) { loadBitmap(context, it) }
 
     fun preloadFontsAround(context: Context, currentPage: Int, range: Int = 5) {
-        val start = maxOf(1, currentPage - range)
-        val end = minOf(TOTAL_PAGES, currentPage + range)
-        viewModelScope.launch(Dispatchers.IO) {
-            for (page in start..end) {
-                val key = fontFileNameForPage(page)
-                val alreadyCached = synchronized(_fontCacheLock) { _typefaceCache.containsKey(key) }
-                if (alreadyCached) continue
-                val typeface = loadTypefaceFromStorage(context, key)
-                synchronized(_fontCacheLock) { _typefaceCache[key] = typeface }
-                withContext(Dispatchers.Main) { fontReadyState[page] = true }
-            }
+        viewModelScope.launch {
+            for (index in pagesAround(currentPage - 1, range)) loadTypefaceForPage(context, index + 1)
         }
     }
 
@@ -142,122 +138,46 @@ class QuranViewModel @Inject constructor(
     private fun fontFileNameForPage(page: Int): String = "p$page.ttf"
 
     // ─── Data loading ─────────────────────────────────────────────────────────
+    private var loadJob: Job? = null
+
     fun getData(context: Context, versionNumber: Int) {
+        // The screen may ask again before the first load ends.
+        if (loadJob?.isActive == true && versionNumber == pagesVersion) return
+        loadJob?.cancel()
         pagesVersion = versionNumber
-        viewModelScope.launch(Dispatchers.IO) {
-            withContext(Dispatchers.Main) {
-                isShowLoader = true
-                isShowError = false
-                isDataLoaded = false
-            }
-            quranPageModels.clear()
-            synchronized(_fontCacheLock) { _typefaceCache.clear() }
-            synchronized(_layoutLock) {
-                _layoutComputedPages.clear()
-                _dataVersion++
-            }
-            synchronized(_glyphCacheLock) { _glyphWidthCache.clear() }
-            fontReadyState.clear()
-            typefaceSuraName = loadTypefaceFromRes(context, R.font.surah_name_v4)
-
+        isShowLoader = true
+        isShowError = false
+        isDataLoaded = false
+        quranPageModels.clear()
+        synchronized(_fontCacheLock) { _typefaceCache.clear() }
+        fontReadyState.clear()
+        loadJob = viewModelScope.launch {
             try {
-                val quranDeferred = async { quranRepository.getQuranData(context) }
-                val pagesDeferred = async { quranRepository.getPages() }
-                val wordsDeferred = async { quranRepository.getWords() }
-
-                val quranFileResponseModel = quranDeferred.await()
-                val pages = pagesDeferred.await()
-                val words = wordsDeferred.await()
-
-                val wordsMap = words.associateBy { it.id }
-                val pagesGrouped = pages.groupBy { it.page_number }
-
-                val surahMap = quranFileResponseModel.suras
-                    ?.associateBy { it.id!!.toInt() } ?: emptyMap()
-                val chapterMap = quranFileResponseModel.chapters
-                    ?.associateBy { it.id!!.toInt() } ?: emptyMap()
-
-                val ayasMap: Map<Int, Map<Int, AyaModel>> = surahMap.mapValues { (_, surah) ->
-                    surah.ayas?.associateBy { it.id!!.toInt() } ?: emptyMap()
+                val newPages = withContext(Dispatchers.IO) {
+                    val data = async { quranRepository.getQuranData(context) }
+                    val pages = async { quranRepository.getPages() }
+                    val words = async { quranRepository.getWords() }
+                    // Here rather than in the first page's frame.
+                    typefaceSuraName = loadTypefaceFromRes(context, R.font.surah_name_v4)
+                    getBitmap(context, R.drawable.surah_title)
+                    getBitmap(context, R.drawable.basmala)
+                    buildQuranPages(data.await(), pages.await(), words.await())
                 }
-
-                val newPages = buildList {
-                    for ((pageNumber, lines) in pagesGrouped) {
-                        var lineSurahModel = EMPTY_SURAH
-                        var lineChapterModel = EMPTY_CHAPTER
-
-                        val lineModels = lines.sortedBy { it.line_number }.map { line ->
-                            lineSurahModel = surahMap[line.surah_number] ?: EMPTY_SURAH
-                            lineChapterModel = chapterMap[line.chapter_number] ?: EMPTY_CHAPTER
-
-                            val wordList = (line.first_word_id!!..line.last_word_id!!)
-                                .mapNotNull { id ->
-                                    val word = wordsMap[id] ?: return@mapNotNull null
-                                    val wordSurahModel = surahMap[word.surah] ?: EMPTY_SURAH
-                                    val ayaModel = ayasMap[word.surah]?.get(word.ayah) ?: EMPTY_AYA
-                                    val wordChapterModel =
-                                        chapterMap[ayaModel.chapter_id] ?: EMPTY_CHAPTER
-                                    WordModel(
-                                        id = word.id,
-                                        glyph = word.glyphV4 ?: "",
-                                        wordText = word.wordText ?: "",
-                                        location = word.location,
-                                        surahId = word.surah ?: 0,
-                                        surahName = wordSurahModel.name_ar ?: "",
-                                        chapterId = wordChapterModel.id?.toIntOrNull() ?: 0,
-                                        chapterName = wordChapterModel.name_ar ?: "",
-                                        ayah = word.ayah ?: 0,
-                                        word = word.word ?: 0,
-                                    )
-                                }
-
-                            LineModel(
-                                lineNumber = line.line_number,
-                                isCentered = (line.is_centered == 1),
-                                surahId = lineSurahModel.id!!.toInt(),
-                                surahName = lineSurahModel.name_ar ?: "",
-                                surahLigature = lineSurahModel.ligature,
-                                chapterId = lineChapterModel.id?.toIntOrNull() ?: 0,
-                                chapterName = lineChapterModel.name_ar ?: "",
-                                line_type = line.line_type,
-                                words = wordList,
-                            )
-                        }
-
-                        add(
-                            QuranPageModel(
-                                pageNumber = pageNumber,
-                                surahModel = lineSurahModel,
-                                lines = lineModels,
-                                chapterModel = lineChapterModel,
-                            )
-                        )
-                    }
-                }
-
-                withContext(Dispatchers.Main) {
-                    quranPageModels.addAll(newPages)
-                    isShowLoader = false
-                    isShowError = false
-                    isDataLoaded = true
-                }
-
-                preloadFontsAround(context, currentPage = 1, range = 5)
-
+                quranPageModels.addAll(newPages)
+                isDataLoaded = true
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    isShowLoader = false
-                    isShowError = true
-                }
+                Log.w(TAG, "The Mushaf was not loaded", e)
+                isShowError = true
             }
+            isShowLoader = false
         }
     }
 
     override fun onCleared() {
         super.onCleared()
         synchronized(_fontCacheLock) { _typefaceCache.clear() }
-        synchronized(_layoutLock) { _layoutComputedPages.clear() }
-        synchronized(_glyphCacheLock) { _glyphWidthCache.clear() }
     }
 
 }

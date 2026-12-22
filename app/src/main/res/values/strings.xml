@@ -31,4 +31,9 @@
     <string name="open_bookmarks">Open Bookmarks</string>
     <string name="bookmarks">Bookmarks</string>
     <string name="open_quran_index">Open Quran Index</string>
+    <string name="font_size">Font Size</string>
+    <string name="show_header">Show Juz and Surah Names</string>
+    <string name="quarter_toast">Hizb and Quarter Message</string>
+    <string name="yes">Yes</string>
+    <string name="no">No</string>
 </resources>

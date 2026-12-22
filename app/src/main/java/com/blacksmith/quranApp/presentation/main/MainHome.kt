@@ -744,6 +744,31 @@ fun Content(context: Context = LocalContext.current, viewModel: MainViewModel) {
                 }
             }
 
+            ChoiceRow(
+                title = stringResource(R.string.font_size),
+                choices = listOf(1f, 1.25f, 1.5f, 2f).map { it to "$it×" },
+                selected = viewModel.fontScale,
+                onSelect = { viewModel.fontScale = it },
+            )
+            ChoiceRow(
+                title = stringResource(R.string.show_header),
+                choices = listOf(
+                    true to stringResource(R.string.yes),
+                    false to stringResource(R.string.no),
+                ),
+                selected = viewModel.showHeader,
+                onSelect = { viewModel.showHeader = it },
+            )
+            ChoiceRow(
+                title = stringResource(R.string.quarter_toast),
+                choices = listOf(
+                    true to stringResource(R.string.yes),
+                    false to stringResource(R.string.no),
+                ),
+                selected = viewModel.showQuarterToast,
+                onSelect = { viewModel.showQuarterToast = it },
+            )
+
             //pages version
             Column(
                 modifier = Modifier
@@ -890,6 +915,9 @@ fun Content(context: Context = LocalContext.current, viewModel: MainViewModel) {
                                     putExtra("isEnableJuzClick", viewModel.isEnableJuzClick)
                                     putExtra("isEnableSuraClick", viewModel.isEnableSuraClick)
                                     putExtra("isBoldFont", viewModel.isBoldFont)
+                                    putExtra("fontScale", viewModel.fontScale)
+                                    putExtra("showHeader", viewModel.showHeader)
+                                    putExtra("showQuarterToast", viewModel.showQuarterToast)
                                     putExtra("quranPagesVersion", viewModel.quranPagesVersion)
                                     //page bg
 
@@ -1045,6 +1073,57 @@ fun Content(context: Context = LocalContext.current, viewModel: MainViewModel) {
                     color = colorPrimary,
                     fontFamily = fontNeoSansArabicRegular600,
                 )
+            }
+        }
+    }
+}
+
+/** A setting with a few choices, side by side. */
+@Composable
+private fun <T> ChoiceRow(
+    title: String,
+    choices: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.toDP),
+    ) {
+        Text(
+            text = title,
+            fontSize = 14.toSP,
+            color = colorPrimary,
+            fontFamily = fontNeoSansArabicRegular600
+        )
+        Row(
+            modifier = Modifier.padding(top = 5.toDP),
+            horizontalArrangement = Arrangement.spacedBy(10.toDP),
+        ) {
+            choices.forEach { (value, label) ->
+                val isSelected = value == selected
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.toDP))
+                        .border(
+                            width = 1.toDP,
+                            color = if (isSelected) colorPrimary else gray_200,
+                            shape = RoundedCornerShape(8.toDP)
+                        )
+                        .clickable { onSelect(value) }
+                        .background(if (isSelected) colorPrimary else White)
+                        .padding(4.toDP),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        fontSize = 14.toSP,
+                        color = if (isSelected) White else colorPrimary,
+                        fontFamily = fontNeoSansArabicRegular600
+                    )
+                }
             }
         }
     }

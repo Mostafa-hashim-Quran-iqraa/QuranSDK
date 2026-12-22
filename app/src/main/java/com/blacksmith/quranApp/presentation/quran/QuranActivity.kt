@@ -26,23 +26,26 @@ class QuranActivity :
         viewModel.isEnableJuzClick = intent.getBooleanExtra("isEnableJuzClick", false)
         viewModel.isEnableSuraClick = intent.getBooleanExtra("isEnableSuraClick", false)
         viewModel.isBoldFont = intent.getBooleanExtra("isBoldFont", true)
+        viewModel.fontScale = intent.getFloatExtra("fontScale", 1f)
+        viewModel.showHeader = intent.getBooleanExtra("showHeader", true)
+        viewModel.showQuarterToast = intent.getBooleanExtra("showQuarterToast", true)
         viewModel.quranPagesVersion = intent.getIntExtra("quranPagesVersion", QuranConstants.VERSION_KING_FAHD_1441)
         //bg color
-        viewModel.bgColor = intent.getStringExtra("selectedBGColor")?: "FDF8F2"
+        viewModel.bgColor = intent.getStringExtra("selectedBGColor")?: "#FDF8F2"
         //font color
-        viewModel.fontColor = intent.getStringExtra("selectedFontColor")?: "000000"
+        viewModel.fontColor = intent.getStringExtra("selectedFontColor")?: "#000000"
         //sura header
-        viewModel.surahHeaderColor = intent.getStringExtra("selectedSurahHeaderColor")?: "000000"
+        viewModel.surahHeaderColor = intent.getStringExtra("selectedSurahHeaderColor")?: "#000000"
         //sura title color
-        viewModel.surahTitleColor = intent.getStringExtra("selectedSurahTitleColor")?: "000000"
+        viewModel.surahTitleColor = intent.getStringExtra("selectedSurahTitleColor")?: "#000000"
         //highlight color
-        viewModel.highlightColor = intent.getStringExtra("selectedHighlightColor")?: "DBEBF7"
+        viewModel.highlightColor = intent.getStringExtra("selectedHighlightColor")?: "#DBEBF7"
         //bookmark highlight color
-        viewModel.bookmarkHighlightColor = intent.getStringExtra("selectedBookmarkHighlightColor")?: "550073C9"
+        viewModel.bookmarkHighlightColor = intent.getStringExtra("selectedBookmarkHighlightColor")?: "#550073C9"
         //error highlight color
         viewModel.errorHighlightColor = intent.getStringExtra("selectedErrorHighlightColor")?: "#FFE53935"
         //ayah number color
-        viewModel.ayahNumberColor = intent.getStringExtra("selectedAyahNumberColor")?: "000000"
+        viewModel.ayahNumberColor = intent.getStringExtra("selectedAyahNumberColor")?: "#000000"
         // Navigate to a specific aya (from bookmarks or search)
         val ayaIntent = intent.getIntExtra("ayaNumberInSuraToHighlight", -1)
         if (ayaIntent != -1) viewModel.ayaNumberInSuraToHighlight = ayaIntent

@@ -7,4 +7,10 @@
     <string name="downloading_failed">فشل التنزيل</string>
     <string name="preparing_quran_files">جاري إعداد ملفات المصحف…</string>
     <string name="try_again">إعادة المحاولة</string>
+    <string name="quran_hizb">الحزب %1$s</string>
+    <string name="quran_hizb_quarter">ربع الحزب %1$s</string>
+    <string name="quran_hizb_half">نصف الحزب %1$s</string>
+    <string name="quran_hizb_three_quarters">ثلاثة أرباع الحزب %1$s</string>
+    <string name="quran_copy">نسخ</string>
+    <string name="quran_share">مشاركة</string>
 </resources>

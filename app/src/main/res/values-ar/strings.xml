@@ -31,4 +31,9 @@
     <string name="error_highlight_color">لون الكلمة التى بها خطأ تحفيظ</string>
     <string name="bookmarks">المرجعيات</string>
     <string name="open_quran_index">فتح فهرس المصحف</string>
+    <string name="font_size">حجم الخط</string>
+    <string name="show_header">إظهار اسم الجزء والسورة</string>
+    <string name="quarter_toast">تنبيه الحزب والربع</string>
+    <string name="yes">نعم</string>
+    <string name="no">لا</string>
 </resources>

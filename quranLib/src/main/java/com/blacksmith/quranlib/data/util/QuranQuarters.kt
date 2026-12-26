@@ -4,7 +4,7 @@ import com.blacksmith.quranlib.data.model.QuarterIndexItem
 import com.blacksmith.quranlib.domain.response.QuranFileResponseModel
 
 /**
- * Where each of the 240 quarters of the Mushaf starts, as pairs of surah and aya.
+ * Where each of the 240 quarters of the Hafs Mushaf starts, as pairs of surah and aya.
  * One juz per line: two hizbs of four quarters.
  */
 private val QUARTER_STARTS = intArrayOf(
@@ -40,25 +40,35 @@ private val QUARTER_STARTS = intArrayOf(
     78, 1, 80, 1, 82, 1, 84, 1, 87, 1, 90, 1, 94, 1, 100, 9, // juz 30
 )
 
+/** [page] is where the quarter itself starts; null when that is the page of its aya. */
+internal class QuarterStart(val surah: Int, val aya: Int, val page: Int? = null)
+
+private val HAFS_QUARTERS = List(QUARTER_STARTS.size / 2) {
+    QuarterStart(QUARTER_STARTS[it * 2], QUARTER_STARTS[it * 2 + 1])
+}
+
 /**
  * The 240 quarters in Mushaf order. A quarter whose aya is not in [data] is left out; the others
  * keep their numbers.
  */
-internal fun buildQuarters(data: QuranFileResponseModel): List<QuarterIndexItem> {
+internal fun buildQuarters(
+    data: QuranFileResponseModel,
+    starts: List<QuarterStart> = HAFS_QUARTERS,
+): List<QuarterIndexItem> {
     val surahById = data.suras.orEmpty().associateBy { it.id?.toIntOrNull() }
-    return (0 until QUARTER_STARTS.size / 2).mapNotNull { i ->
-        val surahId = QUARTER_STARTS[i * 2]
-        val ayaNumber = QUARTER_STARTS[i * 2 + 1]
-        val surah = surahById[surahId] ?: return@mapNotNull null
+    return starts.mapIndexedNotNull { i, start ->
+        val surahId = start.surah
+        val ayaNumber = start.aya
+        val surah = surahById[surahId] ?: return@mapIndexedNotNull null
         val aya = surah.ayas?.firstOrNull { it.aya?.toIntOrNull() == ayaNumber }
-            ?: return@mapNotNull null
+            ?: return@mapIndexedNotNull null
         QuarterIndexItem(
             number = i + 1,
             surahId = surahId,
             surahNameAr = surah.name_ar ?: "",
             aya = ayaNumber,
-            page = aya.page?.takeIf { it > 0 } ?: surah.page_number ?: 1,
-            firstAyaText = (aya.text ?: "").replaceFirst("۞", "").trimStart(),
+            page = start.page ?: aya.page?.takeIf { it > 0 } ?: surah.page_number ?: 1,
+            firstAyaText = (aya.text ?: "").substringAfter('۞').trimStart(),
         )
     }
 }

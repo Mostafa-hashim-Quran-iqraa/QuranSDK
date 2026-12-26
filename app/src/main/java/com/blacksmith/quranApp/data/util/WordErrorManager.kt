@@ -14,8 +14,8 @@ object WordErrorManager {
     private const val PREFS_NAME = "quran_word_errors"
     private const val KEY_ERRORS  = "errors"
 
-    fun getErrorWords(context: Context): List<WordErrorModel> {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    fun getErrorWords(context: Context, version: Int): List<WordErrorModel> {
+        val prefs = context.getSharedPreferences(riwayaPrefs(PREFS_NAME, version), Context.MODE_PRIVATE)
         val json  = prefs.getString(KEY_ERRORS, "[]") ?: "[]"
         return try {
             val array = JSONArray(json)
@@ -36,29 +36,29 @@ object WordErrorManager {
         }
     }
 
-    fun saveErrorWord(context: Context, word: WordErrorModel) {
-        val current = getErrorWords(context).toMutableList()
+    fun saveErrorWord(context: Context, version: Int, word: WordErrorModel) {
+        val current = getErrorWords(context, version).toMutableList()
         if (current.none { it.location == word.location }) {
             current.add(word)
-            persist(context, current)
+            persist(context, version, current)
         }
     }
 
-    fun removeErrorWord(context: Context, location: String) {
-        val current = getErrorWords(context).filter { it.location != location }
-        persist(context, current)
+    fun removeErrorWord(context: Context, version: Int, location: String) {
+        val current = getErrorWords(context, version).filter { it.location != location }
+        persist(context, version, current)
     }
 
-    fun isErrorWord(context: Context, location: String): Boolean =
-        getErrorWords(context).any { it.location == location }
+    fun isErrorWord(context: Context, version: Int, location: String): Boolean =
+        getErrorWords(context, version).any { it.location == location }
 
     /** Returns just the location strings — useful for passing to the canvas. */
-    fun getLocations(context: Context): Set<String> =
-        getErrorWords(context).mapTo(HashSet()) { it.location }
+    fun getLocations(context: Context, version: Int): Set<String> =
+        getErrorWords(context, version).mapTo(HashSet()) { it.location }
 
     // ─────────────────────────────────────────────────────────────────────────
 
-    private fun persist(context: Context, list: List<WordErrorModel>) {
+    private fun persist(context: Context, version: Int, list: List<WordErrorModel>) {
         val array = JSONArray()
         list.forEach { w ->
             val obj = JSONObject().apply {
@@ -72,7 +72,7 @@ object WordErrorManager {
             }
             array.put(obj)
         }
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        context.getSharedPreferences(riwayaPrefs(PREFS_NAME, version), Context.MODE_PRIVATE)
             .edit().putString(KEY_ERRORS, array.toString()).apply()
     }
 }

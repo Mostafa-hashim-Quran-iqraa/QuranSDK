@@ -2,6 +2,8 @@ package com.blacksmith.quranlib
 
 import com.blacksmith.quranlib.data.model.PageEntity
 import com.blacksmith.quranlib.data.model.WordEntity
+import com.blacksmith.quranlib.data.respositoryImp.stripTashkeel
+import com.blacksmith.quranlib.data.respositoryImp.toSearchText
 import com.blacksmith.quranlib.data.util.buildQuarters
 import com.blacksmith.quranlib.data.util.buildQuranPages
 import com.blacksmith.quranlib.data.util.fixSurahNames
@@ -107,5 +109,22 @@ class FullMushafTest {
         assertEquals(114, names.size)
         assertTrue(names.containsAll(listOf("آل عمران", "الأنعام", "النبأ", "الإخلاص")))
         assertTrue("ال عمران" !in names)
+    }
+
+    @Test
+    fun `an aya copied from its page is found by the search`() {
+        val texts = data.suras!!.flatMap { surah ->
+            surah.ayas!!.map { (surah.id!!.toInt() to it.aya!!.toInt()) to it.text!!.stripTashkeel() }
+        }.toMap()
+        val lost = rows("words.tsv").groupBy({ it[2].toInt() to it[3].toInt() }) { it[6] }
+            .filter { (aya, words) ->
+                val query = (words.joinToString(" ") + "\nسورة").toSearchText()
+                query.length < 2 || query !in texts.getValue(aya)
+            }.keys
+        // quran.json and the database do not divide or spell a word of these alike.
+        val known = setOf(
+            2 to 72, 2 to 181, 8 to 6, 13 to 37, 15 to 7, 27 to 20, 36 to 22, 37 to 164, 41 to 47,
+        )
+        assertEquals(known, lost)
     }
 }

@@ -36,6 +36,12 @@ class BookmarksActivity :
         val isEnableJuzClick       = intent.getBooleanExtra("isEnableJuzClick",      false)
         val isEnableSuraClick      = intent.getBooleanExtra("isEnableSuraClick",     false)
 
+        val suraFrame              = intent.getStringExtra("suraFrame")
+        val pageBorder             = intent.getStringExtra("pageBorder")
+        val pageBorderColor        = intent.getStringExtra("selectedPageBorderColor")
+
+        viewModel.quranPagesVersion = quranPagesVersion
+
         Surface(color = White, modifier = Modifier.fillMaxSize()) {
             QuranDataGuard(versionNumber = quranPagesVersion, needsFonts = false) {
             BookmarksScreen(
@@ -57,6 +63,9 @@ class BookmarksActivity :
                             putExtra("selectedAyahNumberColor",       ayahNumberColor)
                             putExtra("selectedBookmarkHighlightColor", bookmarkHighlightColor)
                             putExtra("selectedErrorHighlightColor",   errorHighlightColor)
+                            putExtra("suraFrame",                     suraFrame)
+                            putExtra("pageBorder",                    pageBorder)
+                            putExtra("selectedPageBorderColor",       pageBorderColor)
                             if (ayaNumber != -1) putExtra("ayaNumberInSuraToHighlight", ayaNumber)
                             if (surahId   != -1) putExtra("surahIdToHighlight",          surahId)
                         }

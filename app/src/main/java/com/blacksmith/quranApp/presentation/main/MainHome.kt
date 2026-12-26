@@ -1,5 +1,17 @@
 package com.blacksmith.quranApp.presentation.main
 
+import com.blacksmith.quranlib.presentation.quranScreen.QuranSuraFrame
+import com.blacksmith.quranlib.presentation.quranScreen.QuranPageBorderBox
+import com.blacksmith.quranlib.presentation.quranScreen.QuranPageBorder
+import com.blacksmith.quranApp.data.model.frameColor
+import com.blacksmith.quranApp.data.model.OWN_COLORS
+import com.blacksmith.quranApp.data.model.ColorModel
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.Image
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.background
@@ -10,6 +22,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -204,58 +217,56 @@ fun Content(context: Context = LocalContext.current, viewModel: MainViewModel) {
 
             }
 
-            //surah header
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.toDP),
-                horizontalAlignment = Alignment.Start,
-                verticalArrangement = Arrangement.Center,
-            )
-            {
-                Text(
-                    text = stringResource(R.string.sura_header_color),
-                    fontSize = 14.toSP,
-                    color = colorPrimary,
-                    fontFamily = fontNeoSansArabicRegular600
-                )
-
-                LazyRow(
-                    modifier = Modifier.padding(top = 5.toDP),
-                    horizontalArrangement = Arrangement.spacedBy(10.toDP),
-                ) {
-                    items(count = viewModel.surahHeaderColors.size) { pos ->
-                        Box(
-                            modifier = Modifier
-                                .padding(0.toDP)
-                                .size(40.toDP)
-                                .clip(RoundedCornerShape(8.toDP))
-                                .border(
-                                    width = if (viewModel.surahHeaderColors[pos].selected) 2.toDP else 1.toDP,
-                                    color = if (viewModel.surahHeaderColors[pos].selected) colorPrimary else gray_200,
-                                    shape = RoundedCornerShape(8.toDP)
-                                )
-                                .clickable(
-                                    onClick = {
-                                        viewModel.selectOnlySurahHeaderColor(pos)
-                                    }
-                                )
-                                .background(transparent)
-                                .padding(4.toDP),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clip(RoundedCornerShape(8.toDP))
-                                    .background(
-                                        Color(viewModel.surahHeaderColors[pos].colorCode.toColorInt())
-                                    )
-                            )
-                        }
-                    }
+            //surah frame
+            ChoiceTiles(
+                title = stringResource(R.string.sura_frame),
+                choices = QuranSuraFrame.entries,
+                selected = viewModel.suraFrame,
+                width = 180,
+                height = 44,
+                onSelect = { viewModel.suraFrame = it },
+            ) { frame ->
+                val image = frame.image
+                if (image == null) {
+                    NoFrame()
+                } else {
+                    Image(
+                        painter = painterResource(image),
+                        contentDescription = frame.name,
+                        modifier = Modifier.fillMaxWidth(),
+                        contentScale = ContentScale.FillWidth,
+                    )
                 }
+            }
+            if (viewModel.suraFrame != QuranSuraFrame.NONE) {
+                ColorRow(
+                    title = stringResource(R.string.sura_header_color),
+                    colors = viewModel.surahHeaderColors,
+                    onSelect = viewModel::selectOnlySurahHeaderColor,
+                )
+            }
 
+            //page border
+            ChoiceTiles(
+                title = stringResource(R.string.page_border),
+                choices = QuranPageBorder.entries,
+                selected = viewModel.pageBorder,
+                width = 84,
+                height = 124,
+                onSelect = { viewModel.pageBorder = it },
+            ) { border ->
+                if (border == QuranPageBorder.NONE) {
+                    NoFrame()
+                } else {
+                    QuranPageBorderBox(border, Modifier.fillMaxSize(), depth = 0.13f)
+                }
+            }
+            if (viewModel.pageBorder != QuranPageBorder.NONE) {
+                ColorRow(
+                    title = stringResource(R.string.page_border_color),
+                    colors = viewModel.pageBorderColors,
+                    onSelect = viewModel::selectOnlyPageBorderColor,
+                )
             }
 
             //sura title color
@@ -769,84 +780,22 @@ fun Content(context: Context = LocalContext.current, viewModel: MainViewModel) {
                 onSelect = { viewModel.showQuarterToast = it },
             )
 
-            //pages version
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.toDP),
-                horizontalAlignment = Alignment.Start,
-                verticalArrangement = Arrangement.Center,
+            //mushaf type
+            ChoiceRow(
+                title = stringResource(R.string.quran_pages_version),
+                choices = listOf(
+                    QuranConstants.VERSION_KING_FAHD_1441 to stringResource(R.string.mushaf_hafs),
+                    QuranConstants.VERSION_KING_FAHD_1441_COLORED to stringResource(R.string.mushaf_hafs_colored),
+                    QuranConstants.VERSION_WARSH to stringResource(R.string.mushaf_warsh),
+                    QuranConstants.VERSION_QALUN to stringResource(R.string.mushaf_qalun),
+                    QuranConstants.VERSION_SHUBAH to stringResource(R.string.mushaf_shubah),
+                    QuranConstants.VERSION_DURI to stringResource(R.string.mushaf_duri),
+                    QuranConstants.VERSION_SUSI to stringResource(R.string.mushaf_susi),
+                ),
+                selected = viewModel.quranPagesVersion,
+                perRow = 3,
+                onSelect = { viewModel.quranPagesVersion = it },
             )
-            {
-                Text(
-                    text = stringResource(R.string.quran_pages_version),
-                    fontSize = 14.toSP,
-                    color = colorPrimary,
-                    fontFamily = fontNeoSansArabicRegular600
-                )
-
-                Row(
-                    modifier = Modifier.padding(top = 5.toDP),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .padding(start = 10.toDP)
-                            .weight(1f)
-                            .clip(RoundedCornerShape(8.toDP))
-                            .border(
-                                width = 1.toDP,
-                                color = if (viewModel.quranPagesVersion == QuranConstants.VERSION_KING_FAHD_1441) colorPrimary else gray_200,
-                                shape = RoundedCornerShape(8.toDP)
-                            )
-                            .clickable(
-                                onClick = {
-                                    viewModel.quranPagesVersion =
-                                        QuranConstants.VERSION_KING_FAHD_1441
-                                }
-                            )
-                            .background(if (viewModel.quranPagesVersion == QuranConstants.VERSION_KING_FAHD_1441) colorPrimary else White)
-                            .padding(4.toDP),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "King Fahd 1441",
-                            fontSize = 14.toSP,
-                            color = if (viewModel.quranPagesVersion == QuranConstants.VERSION_KING_FAHD_1441) White else colorPrimary,
-                            fontFamily = fontNeoSansArabicRegular600
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .padding(start = 10.toDP)
-                            .weight(1f)
-                            .clip(RoundedCornerShape(8.toDP))
-                            .border(
-                                width = 1.toDP,
-                                color = if (viewModel.quranPagesVersion == QuranConstants.VERSION_KING_FAHD_1441_COLORED) colorPrimary else gray_200,
-                                shape = RoundedCornerShape(8.toDP)
-                            )
-                            .clickable(
-                                onClick = {
-                                    viewModel.quranPagesVersion =
-                                        QuranConstants.VERSION_KING_FAHD_1441_COLORED
-                                }
-                            )
-                            .background(if (viewModel.quranPagesVersion == QuranConstants.VERSION_KING_FAHD_1441_COLORED) colorPrimary else White)
-                            .padding(4.toDP),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = stringResource(R.string._4_colored),
-                            fontSize = 14.toSP,
-                            color = if (viewModel.quranPagesVersion == QuranConstants.VERSION_KING_FAHD_1441_COLORED) White else colorPrimary,
-                            fontFamily = fontNeoSansArabicRegular600
-                        )
-                    }
-                }
-            }
 
             //page to open
             Column(
@@ -919,6 +868,12 @@ fun Content(context: Context = LocalContext.current, viewModel: MainViewModel) {
                                     putExtra("showHeader", viewModel.showHeader)
                                     putExtra("showQuarterToast", viewModel.showQuarterToast)
                                     putExtra("quranPagesVersion", viewModel.quranPagesVersion)
+                                    putExtra("suraFrame", viewModel.suraFrame.name)
+                                    putExtra("pageBorder", viewModel.pageBorder.name)
+                                    putExtra(
+                                        "selectedPageBorderColor",
+                                        viewModel.pageBorderColors.first { it.selected }.colorCode
+                                    )
                                     //page bg
 
                                     //bg color
@@ -1025,6 +980,12 @@ fun Content(context: Context = LocalContext.current, viewModel: MainViewModel) {
                                     putExtra("isEnableSuraClick", viewModel.isEnableSuraClick)
                                     putExtra("isBoldFont", viewModel.isBoldFont)
                                     putExtra("quranPagesVersion", viewModel.quranPagesVersion)
+                                    putExtra("suraFrame", viewModel.suraFrame.name)
+                                    putExtra("pageBorder", viewModel.pageBorder.name)
+                                    putExtra(
+                                        "selectedPageBorderColor",
+                                        viewModel.pageBorderColors.first { it.selected }.colorCode
+                                    )
                                     putExtra(
                                         "selectedBGColor",
                                         selectedBGColor?.colorCode ?: "FDF8F2"
@@ -1078,12 +1039,120 @@ fun Content(context: Context = LocalContext.current, viewModel: MainViewModel) {
     }
 }
 
+/** The title of a setting, above its [content]. */
+@Composable
+private fun Setting(title: String, content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.toDP),
+    ) {
+        Text(
+            text = title,
+            fontSize = 14.toSP,
+            color = colorPrimary,
+            fontFamily = fontNeoSansArabicRegular600
+        )
+        content()
+    }
+}
+
+/** Colours to choose from; [OWN_COLORS] is shown as a rainbow. */
+@Composable
+private fun ColorRow(title: String, colors: List<ColorModel>, onSelect: (Int) -> Unit) = Setting(title) {
+    LazyRow(
+        modifier = Modifier.padding(top = 5.toDP),
+        horizontalArrangement = Arrangement.spacedBy(10.toDP),
+    ) {
+        items(count = colors.size) { pos ->
+            val color = colors[pos]
+            val shape = RoundedCornerShape(8.toDP)
+            val fill = if (color.colorCode == OWN_COLORS) {
+                Brush.sweepGradient(OWN_COLORS_SWATCH)
+            } else {
+                SolidColor(frameColor(color.colorCode))
+            }
+            Box(
+                modifier = Modifier
+                    .size(40.toDP)
+                    .clip(shape)
+                    .border(
+                        width = if (color.selected) 2.toDP else 1.toDP,
+                        color = if (color.selected) colorPrimary else gray_200,
+                        shape = shape,
+                    )
+                    .clickable { onSelect(pos) }
+                    .padding(4.toDP)
+                    .clip(shape)
+                    .background(fill),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (color.colorCode == OWN_COLORS) {
+                    Text(
+                        text = stringResource(R.string.own_colors),
+                        fontSize = 10.toSP,
+                        color = Color.Black,
+                        fontFamily = fontNeoSansArabicRegular600,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private val OWN_COLORS_SWATCH = listOf(
+    Color(0xFFF4B6B6), Color(0xFFF7E3A1), Color(0xFFB9E3B4), Color(0xFFB3D9F2), Color(0xFFF4B6B6)
+)
+
+/** Pictures to choose from, each in a tile of [width] x [height]. */
+@Composable
+private fun <T> ChoiceTiles(
+    title: String,
+    choices: List<T>,
+    selected: T,
+    width: Int,
+    height: Int,
+    onSelect: (T) -> Unit,
+    picture: @Composable (T) -> Unit,
+) = Setting(title) {
+    LazyRow(
+        modifier = Modifier.padding(top = 5.toDP),
+        horizontalArrangement = Arrangement.spacedBy(10.toDP),
+    ) {
+        items(choices) { choice ->
+            val shape = RoundedCornerShape(8.toDP)
+            Box(
+                modifier = Modifier
+                    .size(width.toDP, height.toDP)
+                    .clip(shape)
+                    .border(
+                        width = if (choice == selected) 2.toDP else 1.toDP,
+                        color = if (choice == selected) colorPrimary else gray_200,
+                        shape = shape,
+                    )
+                    .clickable { onSelect(choice) }
+                    .padding(6.toDP),
+                contentAlignment = Alignment.Center,
+            ) { picture(choice) }
+        }
+    }
+}
+
+@Composable
+private fun NoFrame() = Text(
+    text = stringResource(R.string.no_frame),
+    fontSize = 14.toSP,
+    color = colorPrimary,
+    fontFamily = fontNeoSansArabicRegular600,
+)
+
 /** A setting with a few choices, side by side. */
 @Composable
 private fun <T> ChoiceRow(
     title: String,
     choices: List<Pair<T, String>>,
     selected: T,
+    perRow: Int = 4,
     onSelect: (T) -> Unit,
 ) {
     Column(
@@ -1097,33 +1166,37 @@ private fun <T> ChoiceRow(
             color = colorPrimary,
             fontFamily = fontNeoSansArabicRegular600
         )
-        Row(
-            modifier = Modifier.padding(top = 5.toDP),
-            horizontalArrangement = Arrangement.spacedBy(10.toDP),
-        ) {
-            choices.forEach { (value, label) ->
-                val isSelected = value == selected
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(8.toDP))
-                        .border(
-                            width = 1.toDP,
-                            color = if (isSelected) colorPrimary else gray_200,
-                            shape = RoundedCornerShape(8.toDP)
+        choices.chunked(perRow).forEach { row ->
+            Row(
+                modifier = Modifier.padding(top = 5.toDP),
+                horizontalArrangement = Arrangement.spacedBy(10.toDP),
+            ) {
+                row.forEach { (value, label) ->
+                    val isSelected = value == selected
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.toDP))
+                            .border(
+                                width = 1.toDP,
+                                color = if (isSelected) colorPrimary else gray_200,
+                                shape = RoundedCornerShape(8.toDP)
+                            )
+                            .clickable { onSelect(value) }
+                            .background(if (isSelected) colorPrimary else White)
+                            .padding(4.toDP),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            fontSize = 14.toSP,
+                            color = if (isSelected) White else colorPrimary,
+                            fontFamily = fontNeoSansArabicRegular600
                         )
-                        .clickable { onSelect(value) }
-                        .background(if (isSelected) colorPrimary else White)
-                        .padding(4.toDP),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        fontSize = 14.toSP,
-                        color = if (isSelected) White else colorPrimary,
-                        fontFamily = fontNeoSansArabicRegular600
-                    )
+                    }
                 }
+                // The last row keeps the width of the others.
+                if (choices.size > perRow) repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }

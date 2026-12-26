@@ -10,7 +10,10 @@ An Android SDK for rendering the Holy Quran (Mushaf) with full customization —
 
 - 🕌 Mushaf rendering (604 pages)
 - 🎨 Full color customization (background, font, highlights, headers)
-- 🔤 Two print versions: King Fahd 1441 Prints Normal & Colored
+- 🔤 Hafs in two prints, King Fahd 1441 Normal & Colored
+- 📜 Five more riwayat of the King Fahd Complex: Warsh, Qalun, Shubah, al-Duri and al-Susi (from Abu Amr)
+- 🖼️ Surah frames and page borders to choose from, or none
+- 🟩 Highlighted ranges of ayas, such as a daily portion
 - 📖 Aya-level and Word-level highlight modes
 - 🔖 Bookmark support with highlight color
 - 🔍 Arabic text search
@@ -158,12 +161,16 @@ fun QuranPageCanvasModeScreen(
     surahIdToHighlight: Int = -1,
     bookmarkedAyas: List<Pair<Int, Int>> = emptyList(),
     bookmarkHighlightColor: Color = Color(0x550073C9),
+    highlightedRanges: List<QuranAyaRange> = emptyList(),
     errorWordLocations: Set<String> = emptySet(),
     errorHighlightColor: Color = Color(0xFFE53935),
     fontScale: Float = 1f,
     showHeader: Boolean = true,
     headerColor: Color = Color.Unspecified,
     showQuarterToast: Boolean = false,
+    suraFrame: QuranSuraFrame = QuranSuraFrame.CLASSIC,
+    pageBorder: QuranPageBorder = QuranPageBorder.NONE,
+    pageBorderColor: Color = Color.Unspecified,
     navigator: QuranPageNavigator? = null,
     loadingContent: (@Composable (progress: Float?) -> Unit)? = null,
     errorContent: (@Composable (retry: () -> Unit) -> Unit)? = null,
@@ -180,11 +187,11 @@ fun QuranPageCanvasModeScreen(
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `quranPagesVersion` | `Int` | `VERSION_KING_FAHD_1441` | Print version. Use `QuranConstants.VERSION_KING_FAHD_1441` or `VERSION_KING_FAHD_1441_COLORED` |
+| `quranPagesVersion` | `Int` | `VERSION_KING_FAHD_1441` | The Mushaf: one of the versions [below](#print-versions) |
 | `isReversePager` | `Boolean` | `false` | Reverses pager direction (right-to-left) |
 | `pageBackground` | `Color` | `White` | Background color of each page |
 | `fontColor` | `Color` | `Black` | Main Quran text color |
-| `suraHeaderColor` | `Color` | `GreenDark` | Color of the Surah header bar |
+| `suraHeaderColor` | `Color` | `GreenDark` | Color of the frame around the Surah name; `Color.Unspecified` keeps the frame's own colors |
 | `suraNameColor` | `Color` | `GreenDark` | Color of the Surah name ligature |
 | `highlightColor` | `Color` | `colorPrimaryMoreLight` | Color used to highlight the selected Aya/Word |
 | `ayahNumberColor` | `Color` | `Red` | Color of the Aya number glyph |
@@ -197,12 +204,16 @@ fun QuranPageCanvasModeScreen(
 | `surahIdToHighlight` | `Int` | `-1` | Surah ID for the aya to highlight |
 | `bookmarkedAyas` | `List<Pair<Int,Int>>` | `emptyList()` | List of `(surahId, ayaNumber)` pairs to mark as bookmarked |
 | `bookmarkHighlightColor` | `Color` | semi-transparent blue | Background color for bookmarked ayas |
+| `highlightedRanges` | `List<QuranAyaRange>` | `emptyList()` | Ayas highlighted together, each range in its own color, also over several pages |
 | `errorWordLocations` | `Set<String>` | `emptySet()` | Set of word location strings to highlight as errors |
 | `errorHighlightColor` | `Color` | Red | Text color for error-marked words |
 | `fontScale` | `Float` | `1` | Size of the text. At `1` the page is the printed Mushaf's, line by line. Above it, the page's words flow into more lines and the page scrolls; every page keeps its own words |
 | `showHeader` | `Boolean` | `true` | Shows the juz and surah names above the page |
 | `headerColor` | `Color` | `fontColor` | Color of those names |
 | `showQuarterToast` | `Boolean` | `false` | Shows "ربع الحزب 2" for a moment when the reader turns to the page where it starts |
+| `suraFrame` | `QuranSuraFrame` | `CLASSIC` | The frame around the Surah names, or `NONE` |
+| `pageBorder` | `QuranPageBorder` | `NONE` | The border around the text of every page. The text gets smaller to stay inside it |
+| `pageBorderColor` | `Color` | `Unspecified` | Its color; the border's own colors when unspecified |
 | `navigator` | `QuranPageNavigator?` | `null` | `goToPage(50)` moves the pager, also to a page it was sent to before |
 | `loadingContent` | `@Composable (Float?) -> Unit` | SDK's | Replaces the progress screens; gets the progress (0–1) or `null` |
 | `errorContent` | `@Composable (() -> Unit) -> Unit` | SDK's | Replaces the error screens; gets the retry action |
@@ -225,6 +236,19 @@ fun QuranPageCanvasModeScreen(
 |----------|-------|-------------|
 | `QuranConstants.VERSION_KING_FAHD_1441` | `1` | King Fahd Mushaf — standard black text |
 | `QuranConstants.VERSION_KING_FAHD_1441_COLORED` | `2` | King Fahd Mushaf — color-coded tajweed |
+| `QuranConstants.VERSION_WARSH` | `3` | Warsh from Nafi |
+| `QuranConstants.VERSION_QALUN` | `4` | Qalun from Nafi |
+| `QuranConstants.VERSION_SHUBAH` | `5` | Shubah from Asim |
+| `QuranConstants.VERSION_DURI` | `6` | Al-Duri from Abu Amr |
+| `QuranConstants.VERSION_SUSI` | `7` | Al-Susi from Abu Amr |
+
+Versions 3 to 7 are for `QuranPageCanvasModeScreen`, not for `QuranPageTextModeScreen`. Their fonts are in the SDK, and their
+words are in the database that `QuranDataGuard` downloads; give it the same version. A phone with an older database downloads it again.
+
+The riwayat do not number the ayas or words alike, so save bookmarks and marked words for each riwaya apart. The functions
+of `QuranSearchUseCase` take the version too: `getSurahList(context, QuranConstants.VERSION_WARSH)`.
+
+The tables of the database are in [docs/database.md](docs/database.md), the sources of the frames in [docs/frames](docs/frames/README.md).
 
 ---
 

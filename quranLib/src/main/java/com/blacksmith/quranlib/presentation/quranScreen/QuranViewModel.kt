@@ -32,6 +32,7 @@ import javax.inject.Inject
 import androidx.core.graphics.createBitmap
 import com.blacksmith.quranlib.data.util.QuranConstants
 import com.blacksmith.quranlib.data.util.QuranDownloadManager
+import com.blacksmith.quranlib.data.util.Riwaya
 import com.blacksmith.quranlib.data.util.buildQuranPages
 import java.util.concurrent.ConcurrentHashMap
 
@@ -82,7 +83,17 @@ class QuranViewModel @Inject constructor(
     }
 
     // The version is in the key: a font of the old one may still be loading when it changes.
-    private fun fontKey(page: Int) = "$pagesVersion/${fontFileNameForPage(page)}"
+    private fun fontKey(page: Int) = "$pagesVersion/${if (hasTextFont) "all" else fontFileNameForPage(page)}"
+
+    private val riwaya: Riwaya? get() = Riwaya.of(pagesVersion)
+
+    /** One font of real text for all the pages. Hafs has a font of drawings for each page. */
+    internal val hasTextFont: Boolean get() = riwaya != null
+
+    private var basmalas = emptyMap<Int, String>()
+
+    /** The basmala as this Mushaf writes it above the surah, or null to use the picture. */
+    internal fun basmalaOf(surahId: Int): String? = basmalas[surahId]
 
     private fun cachedTypeface(page: Int): Typeface? =
         synchronized(_fontCacheLock) { _typefaceCache[fontKey(page)] }
@@ -90,7 +101,8 @@ class QuranViewModel @Inject constructor(
     internal suspend fun loadTypefaceForPage(context: Context, page: Int): Typeface {
         val typeface = cachedTypeface(page) ?: withContext(Dispatchers.IO) {
             val key = fontKey(page)
-            val loaded = loadTypefaceFromStorage(context, fontFileNameForPage(page))
+            val loaded = riwaya?.let { loadTypefaceFromRes(context, it.font) ?: Typeface.DEFAULT }
+                ?: loadTypefaceFromStorage(context, fontFileNameForPage(page))
             // Two loads of one page must give one font, or it would be laid out twice.
             synchronized(_fontCacheLock) { _typefaceCache.getOrPut(key) { loaded } }
         }
@@ -154,13 +166,18 @@ class QuranViewModel @Inject constructor(
         loadJob = viewModelScope.launch {
             try {
                 val newPages = withContext(Dispatchers.IO) {
-                    val data = async { quranRepository.getQuranData(context) }
-                    val pages = async { quranRepository.getPages() }
-                    val words = async { quranRepository.getWords() }
+                    val data = async { quranRepository.getQuranData(context, versionNumber) }
+                    val pages = async { quranRepository.getPages(versionNumber) }
+                    val words = async { quranRepository.getWords(versionNumber) }
                     // Here rather than in the first page's frame.
-                    typefaceSuraName = loadTypefaceFromRes(context, R.font.surah_name_v4)
+                    typefaceSuraName = loadTypefaceFromRes(
+                        context, Riwaya.of(versionNumber)?.font ?: R.font.surah_name_v4
+                    )
                     getBitmap(context, R.drawable.surah_title)
                     getBitmap(context, R.drawable.basmala)
+                    basmalas = data.await().suras.orEmpty().mapNotNull { surah ->
+                        surah.basmala?.let { surah.id.orEmpty().toInt() to it }
+                    }.toMap()
                     buildQuranPages(data.await(), pages.await(), words.await())
                 }
                 quranPageModels.addAll(newPages)

@@ -1,5 +1,6 @@
 package com.blacksmith.quranApp.presentation.quran
 
+import com.blacksmith.quranApp.data.model.frameColor
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -75,6 +77,7 @@ import com.blacksmith.quranApp.data.model.BookmarkModel
 import com.blacksmith.quranApp.data.model.WordErrorModel
 import com.blacksmith.quranApp.presentation.base.theme.gray_400
 import com.blacksmith.quranApp.presentation.bookmarks.ErrorWordBottomSheet
+import com.blacksmith.quranlib.data.model.QuranAyaRange
 import com.blacksmith.quranlib.data.model.WordModel
 import com.blacksmith.quranlib.data.util.QuranConstants
 import com.blacksmith.quranlib.data.util.component.ComposableLifecycle
@@ -87,6 +90,8 @@ import com.blacksmith.quranlib.presentation.theme.Black
 import com.blacksmith.quranlib.presentation.theme.White
 import kotlinx.coroutines.delay
 
+private val WARD_COLOR = Color(0x4443A047)
+
 @Composable
 fun QuranScreen(viewModel: QuranViewModel) {
     val context = LocalContext.current
@@ -96,6 +101,7 @@ fun QuranScreen(viewModel: QuranViewModel) {
                 // Reload bookmarks and error words each time the screen resumes.
                 viewModel.loadBookmarks(context)
                 viewModel.loadErrorWords(context)
+                viewModel.loadWard(context)
             }
 
             Lifecycle.Event.ON_STOP -> {
@@ -117,6 +123,9 @@ fun QuranScreen(viewModel: QuranViewModel) {
                 viewModel.hideIndex()
             }
         )
+    }
+    if (viewModel.isDisplayVisible) {
+        QuranDisplayBottomSheet(viewModel = viewModel, fontColor = fontColor, bgColor = bgColor)
     }
     Content(context, viewModel, bgColor, fontColor)
 }
@@ -183,6 +192,21 @@ fun Content(
                         fontSize = 16.toSP,
                     )
                     Spacer(modifier = Modifier.weight(1f))
+                    // ── Font size icon ──────────────────────────────────────
+                    Icon(
+                        modifier = Modifier
+                            .size(36.toDP)
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = ripple(color = gray_400),
+                                onClick = { viewModel.isDisplayVisible = true }
+                            )
+                            .padding(6.toDP),
+                        tint = fontColor,
+                        imageVector = Icons.Default.TextFields,
+                        contentDescription = stringResource(R.string.display),
+                    )
                     // ── Index icon ──────────────────────────────────────────
                     Icon(
                         modifier = Modifier
@@ -285,11 +309,20 @@ fun Content(
                     viewModel.errorWords.mapTo(HashSet<String>()) { it.location }
                 }
 
+                val wardRanges = remember(viewModel.ward) {
+                    listOfNotNull(viewModel.ward?.let {
+                        QuranAyaRange(it.fromSurah, it.fromAya, it.toSurah, it.toAya, WARD_COLOR)
+                    })
+                }
+
                 QuranPageCanvasModeScreen(
                     isReversePager = !viewModel.isArabicLocale(),
                     fontColor = fontColor,
                     quranPagesVersion = viewModel.quranPagesVersion,
-                    suraHeaderColor = Color(viewModel.surahHeaderColor.toColorInt()),
+                    suraHeaderColor = frameColor(viewModel.surahHeaderColor),
+                    suraFrame = viewModel.suraFrame,
+                    pageBorder = viewModel.pageBorder,
+                    pageBorderColor = frameColor(viewModel.pageBorderColor),
                     suraNameColor = Color(viewModel.surahTitleColor.toColorInt()),
                     highlightColor = Color(viewModel.highlightColor.toColorInt()),
                     ayaNumberInSuraToHighlight = viewModel.ayaNumberInSuraToHighlight,
@@ -308,7 +341,8 @@ fun Content(
                     ),
                     pageBackground = bgColor,
                     ayahNumberColor = Color(viewModel.ayahNumberColor.toColorInt()),
-//                    highlightType = viewModel.highlightType,
+                    highlightType = viewModel.highlightType,
+                    highlightedRanges = wardRanges,
                     isSurahClickable = viewModel.isEnableSuraClick,
                     isFontBold = viewModel.isBoldFont,
                     fontScale = viewModel.fontScale,
@@ -373,6 +407,35 @@ fun Content(
                         QuranContextMenu(
                             isBookmarked = isCurrentBookmarked,
                             isWordMode = viewModel.highlightType == QuranConstants.HIGHLIGHT_TYPE_WORD,
+                            hasWard = viewModel.ward != null,
+                            onWardStart = {
+                                val sid = selectedSurahId
+                                val aid = selectedAyahId ?: selectedWord?.ayah
+                                if (sid != null && aid != null) viewModel.startWard(context, sid, aid)
+                                showContextMenu = false
+                                selectedWord = null
+                                selectedAyahId = null
+                            },
+                            onWardEnd = {
+                                val sid = selectedSurahId
+                                val aid = selectedAyahId ?: selectedWord?.ayah
+                                if (sid != null && aid != null && !viewModel.endWard(context, sid, aid)) {
+                                    Toast.makeText(
+                                        context,
+                                        "نهاية الورد لازم تكون بعد بدايته",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                                showContextMenu = false
+                                selectedWord = null
+                                selectedAyahId = null
+                            },
+                            onWardClear = {
+                                viewModel.clearWard(context)
+                                showContextMenu = false
+                                selectedWord = null
+                                selectedAyahId = null
+                            },
                             onCopy = {
                                 val cb =
                                     context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -572,6 +635,10 @@ private fun QuranContextMenu(
     onShare: () -> Unit,
     onBookmark: () -> Unit,
     onMarkError: () -> Unit,
+    hasWard: Boolean,
+    onWardStart: () -> Unit,
+    onWardEnd: () -> Unit,
+    onWardClear: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -614,6 +681,22 @@ private fun QuranContextMenu(
                 .clickable(onClick = onBookmark)
                 .padding(horizontal = 20.dp, vertical = 12.dp),
         )
+        val wardItems = buildList {
+            add("بداية الورد" to onWardStart)
+            add("نهاية الورد" to onWardEnd)
+            if (hasWard) add("إلغاء الورد" to onWardClear)
+        }
+        wardItems.forEach { (label, onClick) ->
+            HorizontalDivider(color = Color(0xFFEEEEEE))
+            Text(
+                text = label,
+                color = Black,
+                modifier = Modifier
+                    .wrapContentWidth()
+                    .clickable(onClick = onClick)
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+            )
+        }
         if (isWordMode) {
             HorizontalDivider(color = Color(0xFFEEEEEE))
             Text(

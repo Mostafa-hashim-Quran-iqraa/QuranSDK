@@ -33,7 +33,7 @@ class QuranSetupViewModel @Inject constructor() : ViewModel() {
         val alreadyReady = if (needsFonts)
             QuranDownloadManager.isAllReady(context, versionNumber)
         else
-            QuranDownloadManager.isDataReady(context)
+            QuranDownloadManager.isDataReady(context, versionNumber)
         if (alreadyReady) {
             state = QuranSetupState.Done
             return
@@ -43,13 +43,13 @@ class QuranSetupViewModel @Inject constructor() : ViewModel() {
         viewModelScope.launch {
             try {
                 // ── 1. Database ──────────────────────────────────────────────
-                if (!QuranDownloadManager.isDbReady(context)) {
+                if (!QuranDownloadManager.isDbReady(context, versionNumber)) {
                     runStep(context.getString(R.string.downloading_quran_data)) { onProg, onExt ->
-                        QuranDownloadManager.setupDb(context, onProg, onExt)
+                        QuranDownloadManager.setupDb(context, onProg, onExt, versionNumber)
                     }
                 }
                 // ── 2. Quran JSON ────────────────────────────────────────────
-                if (!QuranDownloadManager.isJsonReady(context)) {
+                if (QuranDownloadManager.needsJson(versionNumber) && !QuranDownloadManager.isJsonReady(context)) {
                     runStep(context.getString(R.string.downloading_quran_data)) { onProg, onExt ->
                         QuranDownloadManager.setupJson(context, onProg, onExt)
                     }
@@ -62,6 +62,7 @@ class QuranSetupViewModel @Inject constructor() : ViewModel() {
                 }
 
                 state = QuranSetupState.Done
+                setupStarted = false   // another version may be asked for
 
             } catch (e: Exception) {
                 state = QuranSetupState.Error(e.message ?: context.getString(R.string.error_while_downloading_files))

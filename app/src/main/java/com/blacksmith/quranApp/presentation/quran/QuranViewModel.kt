@@ -1,5 +1,8 @@
 package com.blacksmith.quranApp.presentation.quran
 
+import com.blacksmith.quranlib.presentation.quranScreen.QuranSuraFrame
+import com.blacksmith.quranlib.presentation.quranScreen.QuranPageBorder
+import com.blacksmith.quranApp.data.model.OWN_COLORS
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -11,6 +14,8 @@ import com.blacksmith.quranApp.data.model.BookmarkModel
 import com.blacksmith.quranApp.data.model.WordErrorModel
 import com.blacksmith.quranApp.data.util.BookmarkManager
 import com.blacksmith.quranApp.data.util.WordErrorManager
+import com.blacksmith.quranApp.data.model.WardModel
+import com.blacksmith.quranApp.data.util.WardManager
 import com.blacksmith.quranApp.presentation.base.BaseViewModel
 import com.blacksmith.quranlib.data.model.AyaModel
 import com.blacksmith.quranlib.data.model.JuzIndexItem
@@ -36,10 +41,25 @@ open class QuranViewModel @Inject constructor(
     var fontScale by mutableFloatStateOf(1f)
     var showHeader by mutableStateOf(true)
     var showQuarterToast by mutableStateOf(true)
+    var isDisplayVisible by mutableStateOf(false)
+    private var isDisplayStarted = false
+
+    /** What the settings chose. Once only: the reader may change it here, and then turn the phone. */
+    fun startDisplay(fontScale: Float, showHeader: Boolean, showQuarterToast: Boolean) {
+        if (isDisplayStarted) return
+        isDisplayStarted = true
+        this.fontScale = fontScale
+        this.showHeader = showHeader
+        this.showQuarterToast = showQuarterToast
+    }
+
     var bgColor by mutableStateOf("")
     var fontColor by mutableStateOf("")
     var surahHeaderColor by mutableStateOf("")
     var surahTitleColor by mutableStateOf("")
+    var suraFrame by mutableStateOf(QuranSuraFrame.CLASSIC)
+    var pageBorder by mutableStateOf(QuranPageBorder.NONE)
+    var pageBorderColor by mutableStateOf(OWN_COLORS)
     var highlightColor by mutableStateOf("")
     var bookmarkHighlightColor by mutableStateOf("")
     var errorHighlightColor by mutableStateOf("")
@@ -50,42 +70,67 @@ open class QuranViewModel @Inject constructor(
         private set
 
     fun loadBookmarks(context: Context) {
-        bookmarkedAyas = BookmarkManager.getBookmarks(context)
+        bookmarkedAyas = BookmarkManager.getBookmarks(context, quranPagesVersion)
     }
 
     fun addBookmark(context: Context, bookmark: BookmarkModel) {
-        BookmarkManager.saveBookmark(context, bookmark)
-        bookmarkedAyas = BookmarkManager.getBookmarks(context)
+        BookmarkManager.saveBookmark(context, quranPagesVersion, bookmark)
+        bookmarkedAyas = BookmarkManager.getBookmarks(context, quranPagesVersion)
     }
 
     fun removeBookmark(context: Context, surahId: Int, ayah: Int) {
-        BookmarkManager.removeBookmark(context, surahId, ayah)
-        bookmarkedAyas = BookmarkManager.getBookmarks(context)
+        BookmarkManager.removeBookmark(context, quranPagesVersion, surahId, ayah)
+        bookmarkedAyas = BookmarkManager.getBookmarks(context, quranPagesVersion)
     }
 
     fun isBookmarked(context: Context, surahId: Int, ayah: Int): Boolean =
-        BookmarkManager.isBookmarked(context, surahId, ayah)
+        BookmarkManager.isBookmarked(context, quranPagesVersion, surahId, ayah)
 
     // ─── Error words state ────────────────────────────────────────────────────
     var errorWords by mutableStateOf<List<WordErrorModel>>(emptyList())
         private set
 
     fun loadErrorWords(context: Context) {
-        errorWords = WordErrorManager.getErrorWords(context)
+        errorWords = WordErrorManager.getErrorWords(context, quranPagesVersion)
     }
 
     fun addErrorWord(context: Context, word: WordErrorModel) {
-        WordErrorManager.saveErrorWord(context, word)
-        errorWords = WordErrorManager.getErrorWords(context)
+        WordErrorManager.saveErrorWord(context, quranPagesVersion, word)
+        errorWords = WordErrorManager.getErrorWords(context, quranPagesVersion)
     }
 
     fun removeErrorWord(context: Context, location: String) {
-        WordErrorManager.removeErrorWord(context, location)
-        errorWords = WordErrorManager.getErrorWords(context)
+        WordErrorManager.removeErrorWord(context, quranPagesVersion, location)
+        errorWords = WordErrorManager.getErrorWords(context, quranPagesVersion)
     }
 
     fun isErrorWord(context: Context, location: String): Boolean =
-        WordErrorManager.isErrorWord(context, location)
+        WordErrorManager.isErrorWord(context, quranPagesVersion, location)
+
+    // ─── Ward state ───────────────────────────────────────────────────────────
+    var ward by mutableStateOf<WardModel?>(null)
+        private set
+
+    fun loadWard(context: Context) {
+        ward = WardManager.getWard(context, quranPagesVersion)
+    }
+
+    fun startWard(context: Context, surahId: Int, ayah: Int) =
+        updateWard(context, ward?.startingAt(surahId, ayah) ?: WardModel.of(surahId, ayah))
+
+    /** False when the aya is before the ward's start. */
+    fun endWard(context: Context, surahId: Int, ayah: Int): Boolean {
+        val current = ward ?: WardModel.of(surahId, ayah)
+        updateWard(context, current.endingAt(surahId, ayah) ?: return false)
+        return true
+    }
+
+    fun clearWard(context: Context) = updateWard(context, null)
+
+    private fun updateWard(context: Context, newWard: WardModel?) {
+        WardManager.saveWard(context, quranPagesVersion, newWard)
+        ward = newWard
+    }
 
     var quranPagesVersion by mutableIntStateOf(QuranConstants.VERSION_KING_FAHD_1441)
 
@@ -121,7 +166,7 @@ open class QuranViewModel @Inject constructor(
         searchJob = viewModelScope.launch {
             isSearchLoading = true
             searchResults = try {
-                quranSearch.searchAyas(context, query)
+                quranSearch.searchAyas(context, query, quranPagesVersion)
             } catch (e: Exception) {
                 emptyList()
             }
@@ -141,7 +186,7 @@ open class QuranViewModel @Inject constructor(
         if (juzIndex.isEmpty()) {
             viewModelScope.launch {
                 juzIndex = try {
-                    quranSearch.getJuzIndex(context)
+                    quranSearch.getJuzIndex(context, quranPagesVersion)
                 } catch (e: Exception) {
                     emptyList()
                 }

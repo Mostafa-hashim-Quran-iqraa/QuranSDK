@@ -9,8 +9,11 @@ import kotlin.math.min
 /** Size of the Mushaf text at a font scale of 1, in dp. */
 internal const val BASE_TEXT_SIZE_DP = 20f
 
-/** Gap kept between words, in dp. */
+/** Gap kept between words, in dp. The fonts of the pages have their spaces inside the words. */
 internal const val WORD_GAP_DP = 1f
+
+/** The same for a font without them, in font sizes. */
+internal const val TEXT_FONT_WORD_GAP = 0.2f
 
 private const val MUSHAF_LINES_PER_PAGE = 16
 
@@ -72,11 +75,13 @@ internal class LineLayout(
  */
 internal class QuranPageLayout(val width: Float, val height: Float, val lines: List<LineLayout>) {
 
-    /** The word under a point, with its line. */
+    /** The word under a point, or the nearest one when it is between two words, with its line. */
     fun wordAt(x: Float, y: Float): Pair<LineLayout, PlacedWord>? {
         for (line in lines) {
             if (y < line.top || y >= line.bottom) continue
-            line.words.firstOrNull { x >= it.left && x < it.right }?.let { return line to it }
+            val words = line.words
+            if (words.isEmpty() || x >= words.maxOf { it.right } || x < words.minOf { it.left }) return null
+            return line to words.minBy { maxOf(it.left - x, x - it.right, 0f) }
         }
         return null
     }
@@ -91,6 +96,7 @@ internal class QuranPageLayout(val width: Float, val height: Float, val lines: L
          *
          * @param baseTextSize the text's size at a scale of 1
          * @param wordGap      the least gap between words at a scale of 1
+         * @param minReflowGap the least gap between words above a scale of 1, in font sizes
          * @param measure      the width of a glyph string at [baseTextSize] x [fontScale]
          */
         fun compute(
@@ -100,12 +106,13 @@ internal class QuranPageLayout(val width: Float, val height: Float, val lines: L
             baseTextSize: Float,
             wordGap: Float,
             fontScale: Float = 1f,
+            minReflowGap: Float = MIN_REFLOW_GAP,
             measure: (String) -> Float,
         ): QuranPageLayout {
             val textSize = baseTextSize * max(1f, fontScale)
             val measured = { word: WordModel -> measureWord(word, textSize, measure) }
             return if (fontScale > 1f) {
-                reflowed(page, width, height, baseTextSize, fontScale, measured)
+                reflowed(page, width, height, baseTextSize, fontScale, minReflowGap, measured)
             } else {
                 printed(page, width, height, wordGap, measured)
             }
@@ -138,6 +145,7 @@ internal class QuranPageLayout(val width: Float, val height: Float, val lines: L
             viewportHeight: Float,
             baseTextSize: Float,
             fontScale: Float,
+            minReflowGap: Float,
             measure: (WordModel) -> MeasuredWord,
         ): QuranPageLayout {
             val textSize = baseTextSize * fontScale
@@ -150,7 +158,7 @@ internal class QuranPageLayout(val width: Float, val height: Float, val lines: L
             // with the next one's.
             val block = mutableListOf<LineModel>()
             fun flush() {
-                if (block.isNotEmpty()) lines += reflow(block, width, textSize, measure)
+                if (block.isNotEmpty()) lines += reflow(block, width, textSize * minReflowGap, measure)
                 block.clear()
             }
             for (line in page.lines) {
@@ -182,10 +190,9 @@ internal class QuranPageLayout(val width: Float, val height: Float, val lines: L
         private fun reflow(
             block: List<LineModel>,
             width: Float,
-            textSize: Float,
+            minGap: Float,
             measure: (WordModel) -> MeasuredWord,
         ): List<Pair<LineModel, List<MeasuredWord>>> {
-            val minGap = textSize * MIN_REFLOW_GAP
             val centered = block.all { it.isCentered }
             val lines = mutableListOf<Pair<LineModel, List<MeasuredWord>>>()
             var words = mutableListOf<WordModel>()
@@ -261,7 +268,7 @@ private fun List<MeasuredWord>.widthSum(): Float {
  * Space between the words of a reflowed line, in font sizes: at least the first, and never
  * stretched past the second to fill the line.
  */
-private const val MIN_REFLOW_GAP = 0.08f
+internal const val MIN_REFLOW_GAP = 0.08f
 private const val MAX_REFLOW_GAP = 0.8f
 
 /** Right-to-left positions: centred lines keep the least gap, the others are justified. */

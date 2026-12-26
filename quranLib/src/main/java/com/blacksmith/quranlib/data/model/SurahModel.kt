@@ -8,6 +8,9 @@ data class SurahModel(
     var name: String? = "",
     var ligature: String = "",
 
+    /** The line above its first aya, for a Mushaf whose font draws it; null when it has none. */
+    var basmala: String? = null,
+
 //    var en_name_translation: String? = "",
     var type: String? = "",
     var description: String? = "",

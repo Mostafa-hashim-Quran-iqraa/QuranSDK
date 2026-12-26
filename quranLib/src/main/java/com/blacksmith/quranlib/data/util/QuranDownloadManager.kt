@@ -1,10 +1,15 @@
 package com.blacksmith.quranlib.data.util
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteException
+import com.blacksmith.quranlib.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.FileOutputStream
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.zip.ZipInputStream
@@ -17,6 +22,7 @@ import java.util.zip.ZipInputStream
  * ─────────────────────────────────────────────────────────────────────────────
  *  quran.db    → context.getDatabasePath("quran.db")
  *  quran.json  → context.filesDir / quran / quran.json
+ *                (Hafs; the other riwayat are in the db, and their fonts in the resources)
  *  fonts 1441  → context.filesDir / fonts / 1441normal / p{n}.ttf
  *  fonts 1441c → context.filesDir / fonts / 1441colored / p{n}.ttf
  */
@@ -45,7 +51,22 @@ object QuranDownloadManager {
         else FONTS_PRINT_1441_NORMAL_PATH
     )
 
-    fun isDbReady(context: Context): Boolean = dbFile(context).exists()
+    /**
+     * True when the database is there and has the Mushaf of [version]. A phone may have an older
+     * one, from before that riwaya was added: it is then downloaded again.
+     */
+    fun isDbReady(context: Context, version: Int = QuranConstants.VERSION_KING_FAHD_1441): Boolean =
+        dbFile(context).exists() &&
+            Riwaya.of(version).let { it == null || hasRiwaya(dbFile(context), it) }
+
+    private fun hasRiwaya(db: File, riwaya: Riwaya): Boolean = try {
+        SQLiteDatabase.openDatabase(db.path, null, SQLiteDatabase.OPEN_READONLY).use {
+            it.rawQuery("SELECT 1 FROM sqlite_master WHERE name = ?", arrayOf("glyphs_${riwaya.key}"))
+                .use { cursor -> cursor.moveToFirst() }
+        }
+    } catch (e: SQLiteException) {
+        false
+    }
 
     fun isJsonReady(context: Context): Boolean = jsonFile(context).exists()
 
@@ -71,11 +92,17 @@ object QuranDownloadManager {
         File(context.filesDir, ".quran_fonts_ready_$version")
 
     /** True when DB + JSON are ready (use for data-only scenarios, no page rendering). */
-    fun isDataReady(context: Context): Boolean = isDbReady(context) && isJsonReady(context)
+    fun isDataReady(
+        context: Context,
+        version: Int = QuranConstants.VERSION_KING_FAHD_1441,
+    ): Boolean = isDbReady(context, version) && (!needsJson(version) || isJsonReady(context))
+
+    /** `quran.json` is about Hafs. All of the other riwayat is in the database. */
+    internal fun needsJson(version: Int): Boolean = Riwaya.of(version) == null
 
     /** True when DB + JSON + fonts for [version] are all ready. */
     fun isAllReady(context: Context, version: Int): Boolean =
-        isDataReady(context) && isFontsReady(context, version)
+        isDataReady(context, version) && isFontsReady(context, version)
 
     // ── High-level setup steps ────────────────────────────────────────────────
 
@@ -83,9 +110,25 @@ object QuranDownloadManager {
         context: Context,
         onProgress: suspend (Int) -> Unit,
         onExtracting: suspend () -> Unit,
+        version: Int = QuranConstants.VERSION_KING_FAHD_1441,
     ) {
-        val destDir = dbFile(context).parentFile ?: return
-        downloadAndUnzip(QURAN_DB_URL, context, destDir, onProgress, onExtracting)
+        // Extracted apart, so that a cut download never spoils a database that works.
+        val dest = dbFile(context)
+        val tempDir = File(context.cacheDir, "quran_db_new")
+        try {
+            downloadAndUnzip(QURAN_DB_URL, context, tempDir, onProgress, onExtracting)
+            withContext(Dispatchers.IO) {
+                val downloaded = File(tempDir, QURAN_DB_FILE_NAME)
+                val riwaya = Riwaya.of(version)
+                if (riwaya != null && !hasRiwaya(downloaded, riwaya)) {
+                    throw IOException(context.getString(R.string.quran_version_not_available))
+                }
+                dest.parentFile?.mkdirs()
+                if (!downloaded.renameTo(dest)) throw IOException("quran.db was not replaced")
+            }
+        } finally {
+            tempDir.deleteRecursively()
+        }
     }
 
     suspend fun setupJson(
@@ -125,13 +168,23 @@ object QuranDownloadManager {
         destDir.mkdirs()
         val zipFile = File(context.cacheDir, "quran_dl_${System.currentTimeMillis()}.zip")
         try {
-            downloadFile(url, zipFile, onProgress)
+            if (!copyBundled(context, url, zipFile)) downloadFile(url, zipFile, onProgress)
             onExtracting()
             unzip(zipFile, destDir)
         } finally {
             // Always delete the zip to free space
             zipFile.delete()
         }
+    }
+
+    /** An app can ship a file instead of downloading it, in `assets/quran/` with the same name. */
+    private fun copyBundled(context: Context, url: String, dest: File): Boolean = try {
+        context.assets.open("quran/" + url.substringAfterLast('/')).use { input ->
+            FileOutputStream(dest).use { input.copyTo(it) }
+        }
+        true
+    } catch (e: FileNotFoundException) {
+        false
     }
 
     private suspend fun downloadFile(

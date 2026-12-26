@@ -7,8 +7,11 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.blacksmith.quranApp.data.model.ColorModel
+import com.blacksmith.quranApp.data.model.OWN_COLORS
 import com.blacksmith.quranApp.presentation.base.BaseViewModel
 import com.blacksmith.quranlib.data.util.QuranConstants
+import com.blacksmith.quranlib.presentation.quranScreen.QuranPageBorder
+import com.blacksmith.quranlib.presentation.quranScreen.QuranSuraFrame
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 
@@ -24,6 +27,9 @@ open class MainViewModel @Inject constructor(
     var bookmarkHighlightColors = mutableStateListOf<ColorModel>()
     var errorHighlightColors = mutableStateListOf<ColorModel>()
     var ayaNumberColors = mutableStateListOf<ColorModel>()
+    var pageBorderColors = mutableStateListOf<ColorModel>()
+    var suraFrame by mutableStateOf(QuranSuraFrame.CLASSIC)
+    var pageBorder by mutableStateOf(QuranPageBorder.NONE)
     var pageToOpen by mutableIntStateOf(1)
     var highlightType by mutableIntStateOf(QuranConstants.HIGHLIGHT_TYPE_AYA)
     var isBookmarkAyaHighlight by mutableStateOf(true)
@@ -38,6 +44,7 @@ open class MainViewModel @Inject constructor(
     init {
         initBGColorList()
         initSurahHeaderColorList()
+        initPageBorderColorList()
         initSurahTitleColorList()
         initFontColorList()
         initHighlightColorList()
@@ -66,6 +73,7 @@ open class MainViewModel @Inject constructor(
 
     fun initSurahHeaderColorList() {
         surahHeaderColors.clear()
+        surahHeaderColors.add(ColorModel(colorCode = OWN_COLORS))
         surahHeaderColors.add(ColorModel(colorCode = "#000000",true))
         surahHeaderColors.add(ColorModel(colorCode = "#AF8F6E", ))
         surahHeaderColors.add(ColorModel(colorCode = "#0073C9"))
@@ -80,6 +88,20 @@ open class MainViewModel @Inject constructor(
     fun selectOnlySurahHeaderColor(position: Int) {
         for (i in surahHeaderColors.indices) {
             surahHeaderColors[i] = surahHeaderColors[i].copy(selected = i == position)
+        }
+    }
+
+    private fun initPageBorderColorList() {
+        pageBorderColors.clear()
+        pageBorderColors.add(ColorModel(colorCode = OWN_COLORS, selected = true))
+        for (color in listOf(
+            "#000000", "#AF8F6E", "#0073C9", "#1BF802", "#FA050F", "#FDF8F2", "#FFFFFF", "#14352A"
+        )) pageBorderColors.add(ColorModel(colorCode = color))
+    }
+
+    fun selectOnlyPageBorderColor(position: Int) {
+        for (i in pageBorderColors.indices) {
+            pageBorderColors[i] = pageBorderColors[i].copy(selected = i == position)
         }
     }
 

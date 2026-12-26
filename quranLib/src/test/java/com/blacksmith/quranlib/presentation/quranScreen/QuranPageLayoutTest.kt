@@ -100,6 +100,17 @@ class QuranPageLayoutTest {
     }
 
     @Test
+    fun `takes the nearest word between two, and none beside the line`() {
+        val l = layout(page, 1f)
+        val line = l.lines.first { it.words.size > 1 }
+        val (right, left) = line.words
+        assertTrue(right.left - left.right > 1f)
+        assertEquals(right.word, l.wordAt(right.left - 0.1f, line.top + 1f)!!.second.word)
+        assertEquals(left.word, l.wordAt(left.right + 0.1f, line.top + 1f)!!.second.word)
+        assertNull(l.wordAt(line.words.maxOf { it.right } + 1f, line.top + 1f))
+    }
+
+    @Test
     fun `draws only the rub sign apart`() {
         assertEquals(listOf("a", "b"), word(1, "۞ إِنَّ", "ab").glyphParts)
         assertEquals(listOf("ab"), word(1, "ٱلنُّورَۖ", "ab").glyphParts)

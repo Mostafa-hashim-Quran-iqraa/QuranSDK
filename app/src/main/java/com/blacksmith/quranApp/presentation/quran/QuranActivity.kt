@@ -13,7 +13,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.core.graphics.toColorInt
 import com.blacksmith.quranApp.presentation.base.BaseActivity
+import com.blacksmith.quranApp.data.model.OWN_COLORS
 import com.blacksmith.quranlib.data.util.QuranConstants
+import com.blacksmith.quranlib.presentation.quranScreen.QuranPageBorder
+import com.blacksmith.quranlib.presentation.quranScreen.QuranSuraFrame
 
 class QuranActivity :
     BaseActivity(isWhiteActionBar = true, isFullScreen = false, noLimitScreen = false) {
@@ -26,9 +29,11 @@ class QuranActivity :
         viewModel.isEnableJuzClick = intent.getBooleanExtra("isEnableJuzClick", false)
         viewModel.isEnableSuraClick = intent.getBooleanExtra("isEnableSuraClick", false)
         viewModel.isBoldFont = intent.getBooleanExtra("isBoldFont", true)
-        viewModel.fontScale = intent.getFloatExtra("fontScale", 1f)
-        viewModel.showHeader = intent.getBooleanExtra("showHeader", true)
-        viewModel.showQuarterToast = intent.getBooleanExtra("showQuarterToast", true)
+        viewModel.startDisplay(
+            fontScale = intent.getFloatExtra("fontScale", 1f),
+            showHeader = intent.getBooleanExtra("showHeader", true),
+            showQuarterToast = intent.getBooleanExtra("showQuarterToast", true),
+        )
         viewModel.quranPagesVersion = intent.getIntExtra("quranPagesVersion", QuranConstants.VERSION_KING_FAHD_1441)
         //bg color
         viewModel.bgColor = intent.getStringExtra("selectedBGColor")?: "#FDF8F2"
@@ -36,6 +41,11 @@ class QuranActivity :
         viewModel.fontColor = intent.getStringExtra("selectedFontColor")?: "#000000"
         //sura header
         viewModel.surahHeaderColor = intent.getStringExtra("selectedSurahHeaderColor")?: "#000000"
+        viewModel.suraFrame = intent.getStringExtra("suraFrame")
+            ?.let(QuranSuraFrame::valueOf) ?: QuranSuraFrame.CLASSIC
+        viewModel.pageBorder = intent.getStringExtra("pageBorder")
+            ?.let(QuranPageBorder::valueOf) ?: QuranPageBorder.NONE
+        viewModel.pageBorderColor = intent.getStringExtra("selectedPageBorderColor") ?: OWN_COLORS
         //sura title color
         viewModel.surahTitleColor = intent.getStringExtra("selectedSurahTitleColor")?: "#000000"
         //highlight color

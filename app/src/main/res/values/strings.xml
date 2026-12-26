@@ -21,7 +21,15 @@
     <string name="regular">Regular</string>
     <string name="page_number">Page Number</string>
     <string name="aya_number_color">Aya Number Color</string>
-    <string name="quran_pages_version">Quran Print version</string>
+    <string name="quran_pages_version">Mushaf type</string>
+    <string name="mushaf_hafs">Hafs</string>
+    <string name="mushaf_hafs_colored">Hafs, colored</string>
+    <string name="mushaf_warsh">Warsh</string>
+    <string name="mushaf_qalun">Qalun</string>
+    <string name="mushaf_shubah">Shubah</string>
+    <string name="mushaf_duri">Duri, Abu Amr</string>
+    <string name="mushaf_susi">Al-Susi</string>
+    <string name="display">Text Display</string>
     <string name="painting_method">Painting Method</string>
     <string name="text">Text</string>
     <string name="images">Images</string>
@@ -36,4 +44,9 @@
     <string name="quarter_toast">Hizb and Quarter Message</string>
     <string name="yes">Yes</string>
     <string name="no">No</string>
+    <string name="sura_frame">Sura Frame</string>
+    <string name="no_frame">No frame</string>
+    <string name="page_border">Page Border</string>
+    <string name="page_border_color">Page Border Color</string>
+    <string name="own_colors">Own</string>
 </resources>

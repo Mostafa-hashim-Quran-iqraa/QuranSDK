@@ -10,6 +10,7 @@ import com.blacksmith.quranApp.data.util.BookmarkManager
 import com.blacksmith.quranApp.presentation.base.BaseViewModel
 import com.blacksmith.quranlib.data.model.JuzIndexItem
 import com.blacksmith.quranlib.data.model.SurahListItem
+import com.blacksmith.quranlib.data.util.QuranConstants
 import com.blacksmith.quranlib.data.useCase.QuranSearchUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
@@ -20,17 +21,19 @@ class BookmarksViewModel @Inject constructor(
     private val quranSearch: QuranSearchUseCase,
 ) : BaseViewModel() {
 
+    var quranPagesVersion = QuranConstants.VERSION_KING_FAHD_1441
+
     // ── Bookmarks ──────────────────────────────────────────────────────────────
     var bookmarks by mutableStateOf<List<BookmarkModel>>(emptyList())
         private set
 
     fun loadBookmarks(context: Context) {
-        bookmarks = BookmarkManager.getBookmarks(context)
+        bookmarks = BookmarkManager.getBookmarks(context, quranPagesVersion)
     }
 
     fun removeBookmark(context: Context, surahId: Int, ayah: Int) {
-        BookmarkManager.removeBookmark(context, surahId, ayah)
-        bookmarks = BookmarkManager.getBookmarks(context)
+        BookmarkManager.removeBookmark(context, quranPagesVersion, surahId, ayah)
+        bookmarks = BookmarkManager.getBookmarks(context, quranPagesVersion)
     }
 
     // ── Juz index ──────────────────────────────────────────────────────────────
@@ -44,7 +47,7 @@ class BookmarksViewModel @Inject constructor(
         viewModelScope.launch {
             isLoadingJuz = true
             juzList = try {
-                quranSearch.getJuzIndex(context)
+                quranSearch.getJuzIndex(context, quranPagesVersion)
             } catch (e: Exception) {
                 emptyList()
             }
@@ -63,7 +66,7 @@ class BookmarksViewModel @Inject constructor(
         viewModelScope.launch {
             isLoadingSurahs = true
             surahList = try {
-                quranSearch.getSurahList(context)
+                quranSearch.getSurahList(context, quranPagesVersion)
             } catch (e: Exception) {
                 emptyList()
             }

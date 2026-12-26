@@ -11,8 +11,8 @@ object BookmarkManager {
     private const val KEY_BOOKMARKS = "bookmarks_json"
 
     // ─── Read ─────────────────────────────────────────────────────────────────
-    fun getBookmarks(context: Context): List<BookmarkModel> {
-        val json = prefs(context).getString(KEY_BOOKMARKS, "[]") ?: "[]"
+    fun getBookmarks(context: Context, version: Int): List<BookmarkModel> {
+        val json = prefs(context, version).getString(KEY_BOOKMARKS, "[]") ?: "[]"
         return try {
             val array = JSONArray(json)
             (0 until array.length()).map { i ->
@@ -31,26 +31,26 @@ object BookmarkManager {
         }
     }
 
-    fun isBookmarked(context: Context, surahId: Int, ayah: Int): Boolean =
-        getBookmarks(context).any { it.surahId == surahId && it.ayah == ayah }
+    fun isBookmarked(context: Context, version: Int, surahId: Int, ayah: Int): Boolean =
+        getBookmarks(context, version).any { it.surahId == surahId && it.ayah == ayah }
 
     // ─── Write ────────────────────────────────────────────────────────────────
-    fun saveBookmark(context: Context, bookmark: BookmarkModel) {
-        val list = getBookmarks(context).toMutableList()
+    fun saveBookmark(context: Context, version: Int, bookmark: BookmarkModel) {
+        val list = getBookmarks(context, version).toMutableList()
         // Remove existing entry for the same aya to avoid duplicates
         list.removeAll { it.surahId == bookmark.surahId && it.ayah == bookmark.ayah }
         list.add(bookmark)
-        persist(context, list)
+        persist(context, version, list)
     }
 
-    fun removeBookmark(context: Context, surahId: Int, ayah: Int) {
-        val list = getBookmarks(context).toMutableList()
+    fun removeBookmark(context: Context, version: Int, surahId: Int, ayah: Int) {
+        val list = getBookmarks(context, version).toMutableList()
         list.removeAll { it.surahId == surahId && it.ayah == ayah }
-        persist(context, list)
+        persist(context, version, list)
     }
 
     // ─── Internal ─────────────────────────────────────────────────────────────
-    private fun persist(context: Context, list: List<BookmarkModel>) {
+    private fun persist(context: Context, version: Int, list: List<BookmarkModel>) {
         val array = JSONArray()
         list.forEach { bm ->
             array.put(
@@ -64,9 +64,9 @@ object BookmarkManager {
                 }
             )
         }
-        prefs(context).edit().putString(KEY_BOOKMARKS, array.toString()).apply()
+        prefs(context, version).edit().putString(KEY_BOOKMARKS, array.toString()).apply()
     }
 
-    private fun prefs(context: Context) =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private fun prefs(context: Context, version: Int) =
+        context.getSharedPreferences(riwayaPrefs(PREFS_NAME, version), Context.MODE_PRIVATE)
 }

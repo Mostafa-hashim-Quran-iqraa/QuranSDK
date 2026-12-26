@@ -13,3 +13,7 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Temporary: the new quranDB.zip for debug builds, until it is on the server
+/app/src/debug/assets/quran/
+__pycache__/

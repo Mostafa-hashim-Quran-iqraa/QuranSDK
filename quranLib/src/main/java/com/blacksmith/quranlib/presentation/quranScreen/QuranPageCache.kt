@@ -18,6 +18,8 @@ internal data class QuranPageSpec(
     val baseTextSize: Float,
     val wordGap: Float,
     val fontScale: Float,
+    /** The least gap between the words of a reflowed line, in font sizes. */
+    val minReflowGap: Float = MIN_REFLOW_GAP,
 )
 
 /**
@@ -56,6 +58,7 @@ internal class QuranPageCache {
             baseTextSize = spec.baseTextSize,
             wordGap = spec.wordGap,
             fontScale = spec.fontScale,
+            minReflowGap = spec.minReflowGap,
             measure = { glyphWidth(paint, it) },
         )
     }

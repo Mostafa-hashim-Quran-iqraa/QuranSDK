@@ -21,7 +21,15 @@
     <string name="regular">عادي</string>
     <string name="page_number">رقم الصفحة</string>
     <string name="aya_number_color">لون أرقام الآيات</string>
-    <string name="quran_pages_version">نسخة طبعة المصحف</string>
+    <string name="quran_pages_version">نوع المصحف</string>
+    <string name="mushaf_hafs">حفص</string>
+    <string name="mushaf_hafs_colored">حفص ملون</string>
+    <string name="mushaf_warsh">ورش</string>
+    <string name="mushaf_qalun">قالون</string>
+    <string name="mushaf_shubah">شعبة</string>
+    <string name="mushaf_duri">دوري أبي عمرو</string>
+    <string name="mushaf_susi">السوسي</string>
+    <string name="display">عرض المصحف</string>
     <string name="painting_method">طريقة الرسم</string>
     <string name="text">نص</string>
     <string name="images">صور</string>
@@ -36,4 +44,9 @@
     <string name="quarter_toast">تنبيه الحزب والربع</string>
     <string name="yes">نعم</string>
     <string name="no">لا</string>
+    <string name="sura_frame">برواز السورة</string>
+    <string name="no_frame">من غير برواز</string>
+    <string name="page_border">برواز الصفحة</string>
+    <string name="page_border_color">لون برواز الصفحة</string>
+    <string name="own_colors">أصلي</string>
 </resources>

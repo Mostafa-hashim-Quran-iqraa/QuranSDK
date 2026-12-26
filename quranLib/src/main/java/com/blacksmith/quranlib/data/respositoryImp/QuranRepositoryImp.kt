@@ -11,7 +11,11 @@ import com.blacksmith.quranlib.data.model.QuarterIndexItem
 import com.blacksmith.quranlib.data.model.SurahIndexEntry
 import com.blacksmith.quranlib.data.model.SurahListItem
 import com.blacksmith.quranlib.data.model.WordEntity
+import com.blacksmith.quranlib.data.local.database.readRiwaya
+import com.blacksmith.quranlib.data.local.database.readRiwayaQuarters
+import com.blacksmith.quranlib.data.local.database.readRiwayaWords
 import com.blacksmith.quranlib.data.util.QuranDownloadManager
+import com.blacksmith.quranlib.data.util.Riwaya
 import com.blacksmith.quranlib.data.util.buildQuarters
 import com.blacksmith.quranlib.data.util.fixSurahNames
 import com.blacksmith.quranlib.domain.parseFromJson
@@ -20,6 +24,7 @@ import com.blacksmith.quranlib.domain.response.QuranFileResponseModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
 class QuranRepositoryImp @Inject constructor(
@@ -27,21 +32,33 @@ class QuranRepositoryImp @Inject constructor(
 ) : QuranRepository {
 
     /**
-     * Opens the downloaded DB lazily.
+     * Opens the downloaded DB when it is first needed.
      * QuranDataGuard guarantees the file exists before any screen that needs it is shown.
      */
-    private val db: SQLiteDatabase by lazy {
-        DatabaseProvider.openDatabase(context, QuranDownloadManager.QURAN_DB_FILE_NAME)
-    }
+    private val db: SQLiteDatabase
+        @Synchronized get() {
+            val stamp = QuranDownloadManager.dbFile(context).lastModified()
+            openDb?.let { (opened, openedStamp) ->
+                if (openedStamp == stamp) return opened
+                // It was downloaded again, with another Mushaf in it.
+                opened.close()
+            }
+            return DatabaseProvider.openDatabase(context, QuranDownloadManager.QURAN_DB_FILE_NAME)
+                .also { openDb = it to stamp }
+        }
+    private var openDb: Pair<SQLiteDatabase, Long>? = null
 
-    @Volatile
-    private var _cachedQuranData: QuranFileResponseModel? = null
+    /** By [cacheKey]. */
+    private val cachedQuranData = ConcurrentHashMap<String, QuranFileResponseModel>()
 
-    override suspend fun getPages(): List<PageEntity> =
+    /** The two versions of Hafs share one. */
+    private fun cacheKey(riwaya: Riwaya?) = riwaya?.key ?: "hafs"
+
+    override suspend fun getPages(version: Int): List<PageEntity> =
         withContext(Dispatchers.IO) {
             val list = mutableListOf<PageEntity>()
 
-            val cursor = db.rawQuery("SELECT * FROM pages_v4", null)
+            val cursor = db.rawQuery("SELECT * FROM ${Riwaya.of(version)?.let { "pages_${it.key}" } ?: "pages_v4"}", null)
             cursor.use {
                 // Looked up once, not for each of the thousands of rows.
                 val pageNumber = it.getColumnIndexOrThrow("page_number")
@@ -71,7 +88,8 @@ class QuranRepositoryImp @Inject constructor(
             list
         }
 
-    override suspend fun getWords(): List<WordEntity> = withContext(Dispatchers.IO) {
+    override suspend fun getWords(version: Int): List<WordEntity> = withContext(Dispatchers.IO) {
+        Riwaya.of(version)?.let { return@withContext readRiwayaWords(db, it) }
         val list = mutableListOf<WordEntity>()
         val cursor = db.rawQuery("SELECT * FROM words", null)
         cursor.use {
@@ -102,8 +120,14 @@ class QuranRepositoryImp @Inject constructor(
         list
     }
 
-    override suspend fun getQuranData(context: Context): QuranFileResponseModel {
-        _cachedQuranData?.let { return it }
+    override suspend fun getQuranData(context: Context, version: Int): QuranFileResponseModel {
+        val riwaya = Riwaya.of(version)
+        cachedQuranData[cacheKey(riwaya)]?.let { return it }
+        if (riwaya != null) {
+            return withContext(Dispatchers.IO) { readRiwaya(db, riwaya) }
+                .also(::fixSurahNames)
+                .also { cachedQuranData[cacheKey(riwaya)] = it }
+        }
         var quranFileResponseModel = QuranFileResponseModel()
         try {
             // QuranDataGuard guarantees the downloaded file exists before we reach here
@@ -112,14 +136,14 @@ class QuranRepositoryImp @Inject constructor(
             quranFileResponseModel =
                 parseFromJson<QuranFileResponseModel>(quranText) ?: QuranFileResponseModel()
             fixSurahNames(quranFileResponseModel)
-            _cachedQuranData = quranFileResponseModel
+            cachedQuranData[cacheKey(null)] = quranFileResponseModel
         } catch (e: IOException) {
             e.printStackTrace()
         }
         return quranFileResponseModel
     }
 
-    override suspend fun searchAyas(context: Context, query: String): List<AyaModel> =
+    override suspend fun searchAyas(context: Context, query: String, version: Int): List<AyaModel> =
         withContext(Dispatchers.IO) {
             // Strip tashkeel from the query so a diacritized paste (e.g. copied from the
             // Mushaf page) still matches. Stripping tashkeel alone isn't enough though:
@@ -134,10 +158,10 @@ class QuranRepositoryImp @Inject constructor(
             // (e.g. "...\nسورة الفاتحة - آية 6"), which would never be found as a
             // substring of any aya. That citation always starts on a new line, so drop
             // everything from the first newline onward before matching.
-            val normalizedQuery = query.substringBefore('\n').trim().stripTashkeel()
+            val normalizedQuery = query.toSearchText()
             Log.d("QURAN_SEARCH_DEBUG", "raw=\"$query\" normalized=\"$normalizedQuery\"")
             if (normalizedQuery.length < 2) return@withContext emptyList()
-            val data = _cachedQuranData ?: getQuranData(context)
+            val data = getQuranData(context, version)
             Log.d("QURAN_SEARCH_DEBUG", "surasCount=${data.suras?.size}")
             val results = mutableListOf<AyaModel>()
             data.suras?.forEach { surah ->
@@ -158,9 +182,9 @@ class QuranRepositoryImp @Inject constructor(
             results
         }
 
-    override suspend fun getJuzIndexWithSurasInsideJuz(context: Context): List<JuzIndexItem> =
+    override suspend fun getJuzIndexWithSurasInsideJuz(context: Context, version: Int): List<JuzIndexItem> =
         withContext(Dispatchers.IO) {
-            val data = _cachedQuranData ?: getQuranData(context)
+            val data = getQuranData(context, version)
             // Build juzId → first_aya_id lookup from the outer chapters list
             // e.g. Juz 2 → 149  (global aya ID that opens Juz 2)
             val juzFirstAyaId: Map<Int, Int> = data.chapters
@@ -217,12 +241,15 @@ class QuranRepositoryImp @Inject constructor(
             }
         }
 
-    override suspend fun getQuarters(context: Context): List<QuarterIndexItem> =
-        withContext(Dispatchers.IO) { buildQuarters(getQuranData(context)) }
-
-    override suspend fun getSurahList(context: Context): List<SurahListItem> =
+    override suspend fun getQuarters(context: Context, version: Int): List<QuarterIndexItem> =
         withContext(Dispatchers.IO) {
-            val data = _cachedQuranData ?: getQuranData(context)
+            val data = getQuranData(context, version)
+            Riwaya.of(version)?.let { buildQuarters(data, readRiwayaQuarters(db, it)) } ?: buildQuarters(data)
+        }
+
+    override suspend fun getSurahList(context: Context, version: Int): List<SurahListItem> =
+        withContext(Dispatchers.IO) {
+            val data = getQuranData(context, version)
             data.suras
                 ?.mapNotNull { surah ->
                     SurahListItem(
@@ -259,7 +286,7 @@ private fun Char.isTashkeel(): Boolean {
  * `text` (Uthmani rasm) and word-by-word copied text can otherwise carry stray/extra
  * spacing -- e.g. an empty leading "word" -- that a plain [String.trim] won't catch.
  */
-private fun String.stripTashkeel(): String {
+internal fun String.stripTashkeel(): String {
     val sb = StringBuilder(length)
     var lastWasSpace = false
     for (ch in this) {
@@ -274,3 +301,7 @@ private fun String.stripTashkeel(): String {
     }
     return sb.toString().trim()
 }
+
+/** A query typed, or pasted with what the copy action adds: the aya's number and a citation line. */
+internal fun String.toSearchText(): String =
+    substringBefore('\n').stripTashkeel().trimEnd { it.isDigit() || it.isWhitespace() }

@@ -58,6 +58,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import com.blacksmith.quranlib.R
 import com.blacksmith.quranlib.data.model.ChapterModel
+import com.blacksmith.quranlib.data.model.QuranAyaRange
 import com.blacksmith.quranlib.data.model.QuranPageModel
 import com.blacksmith.quranlib.data.model.SurahModel
 import com.blacksmith.quranlib.data.model.WordModel
@@ -77,6 +78,9 @@ import com.blacksmith.quranlib.presentation.theme.red_light
 
 private val PAGE_PADDING = 10.dp
 
+/** Between a page's border and the sides of the screen. */
+private val BORDER_MARGIN = 3.dp
+
 /** How far from the current page the words are measured ahead. */
 private const val PREPARED_RANGE = 3
 
@@ -92,11 +96,18 @@ internal const val PAGE_TURN_THRESHOLD = 0.2f
  * @param fontScale       Size of the text. At 1 (or less) the page is the printed Mushaf's, line by
  *                        line. Above it, the words of the page flow into more lines and the page
  *                        scrolls down; every page keeps its own words.
+ * @param highlightedRanges Ayas highlighted together, each range in its own colour, such as a daily
+ *                        portion. Bookmarks and the selection are drawn over them.
  * @param showHeader      Shows the juz and surah names above every page.
  * @param headerColor     Colour of those names; [fontColor] when unspecified.
  * @param showQuarterToast Names the hizb, or its quarter, half or three quarters, in a short message
  *                        when the reader turns to the page where it starts. It is drawn in
  *                        [fontColor], with [pageBackground] for the text.
+ * @param suraFrame       The frame around the names of the surahs, in [suraHeaderColor], or in its own
+ *                        colours when that is unspecified.
+ * @param pageBorder      The border around the text of every page. The text gets smaller to stay
+ *                        inside it.
+ * @param pageBorderColor Its colour; its own colours when unspecified.
  * @param navigator       Moves the pager from outside, also to a page it was sent to before.
  * @param loadingContent  Replaces the SDK's progress screens; gets the progress (0–1), or null.
  * @param errorContent    Replaces the SDK's error screens; gets the action that tries again.
@@ -121,12 +132,16 @@ fun QuranPageCanvasModeScreen(
     surahIdToHighlight: Int = -1,
     bookmarkedAyas: List<Pair<Int, Int>> = emptyList(),
     bookmarkHighlightColor: Color = Color(0x550073C9),
+    highlightedRanges: List<QuranAyaRange> = emptyList(),
     errorWordLocations: Set<String> = emptySet(),
     errorHighlightColor: Color = Color(0xFFE53935),
     fontScale: Float = 1f,
     showHeader: Boolean = true,
     headerColor: Color = Color.Unspecified,
     showQuarterToast: Boolean = false,
+    suraFrame: QuranSuraFrame = QuranSuraFrame.CLASSIC,
+    pageBorder: QuranPageBorder = QuranPageBorder.NONE,
+    pageBorderColor: Color = Color.Unspecified,
     navigator: QuranPageNavigator? = null,
     loadingContent: (@Composable (progress: Float?) -> Unit)? = null,
     errorContent: (@Composable (retry: () -> Unit) -> Unit)? = null,
@@ -156,17 +171,20 @@ fun QuranPageCanvasModeScreen(
         val cache = remember { QuranPageCache() }
         // The size of a page's lines; every page has the same.
         var bodySize by remember { mutableStateOf<IntSize?>(null) }
+        // How much smaller the text is inside a border.
+        var bodyScale by remember { mutableStateOf(1f) }
+        val borderArt = rememberPageBorderArt(pageBorder)
         val bookmarks = remember(bookmarkedAyas) { bookmarkedAyas.toSet() }
         val scale = fontScale.coerceAtLeast(1f)
 
-        LaunchedEffect(pagerState.currentPage, bodySize, scale, density, viewModel.quranPageModels.size) {
+        LaunchedEffect(pagerState.currentPage, bodySize, bodyScale, scale, density, viewModel.quranPageModels.size) {
             val size = bodySize ?: return@LaunchedEffect
             val current = pagerState.currentPage
             cache.trim(current, PREPARED_RANGE + 1)
             for (index in pagesAround(current, PREPARED_RANGE)) {
                 val page = viewModel.quranPageModels.getOrNull(index) ?: continue
                 val typeface = viewModel.loadTypefaceForPage(context, index + 1)
-                cache.prepare(index, page, pageSpec(typeface, size, scale, density))
+                cache.prepare(index, page, pageSpec(typeface, size, bodyScale, scale, density, viewModel.hasTextFont))
             }
         }
 
@@ -197,63 +215,95 @@ fun QuranPageCanvasModeScreen(
                 val typeface = rememberPageTypeface(viewModel, context, index)
                 val suraNameTypeface = viewModel.typefaceSuraName
                 if (typeface == null || suraNameTypeface == null) {
-                    PageSpinner(suraHeaderColor, modifier)
+                    PageSpinner(if (suraHeaderColor == Color.Unspecified) fontColor else suraHeaderColor, modifier)
                     return@QuranPageFrame
                 }
-                BoxWithConstraints(modifier.padding(horizontal = PAGE_PADDING)) {
-                    val size = IntSize(constraints.maxWidth, constraints.maxHeight)
-                    LaunchedEffect(size) { bodySize = size }
-                    val spec = pageSpec(typeface, size, scale, density)
-                    val style = remember(
-                        spec, isFontBold, fontColor, ayahNumberColor, errorHighlightColor,
-                        suraHeaderColor, suraNameColor, suraNameTypeface,
+                BoxWithConstraints(modifier) {
+                    val plainWidth = constraints.maxWidth - with(density) { (PAGE_PADDING * 2).toPx() }
+                    QuranPageBorderBox(
+                        art = borderArt,
+                        color = pageBorderColor,
+                        gap = BORDER_GAP,
+                        depth = BORDER_DEPTH,
+                        modifier = Modifier.padding(
+                            horizontal = if (borderArt == null) PAGE_PADDING else BORDER_MARGIN
+                        ),
                     ) {
-                        QuranPageStyle(
-                            typeface = typeface,
-                            textSize = spec.baseTextSize * spec.fontScale,
-                            baseTextSize = spec.baseTextSize,
-                            horizontalPadding = with(density) { PAGE_PADDING.toPx() },
-                            isBold = isFontBold,
-                            fontColor = fontColor.toArgb(),
-                            ayahNumberColor = ayahNumberColor.toArgb(),
-                            errorColor = errorHighlightColor.toArgb(),
-                            suraHeaderColor = suraHeaderColor.toArgb(),
-                            suraNameColor = suraNameColor.toArgb(),
-                            suraNameTypeface = suraNameTypeface,
-                            suraHeader = viewModel.getBitmap(context, R.drawable.surah_title),
-                            basmala = viewModel.getBitmap(context, R.drawable.basmala),
-                        )
+                        BoxWithConstraints {
+                            val size = IntSize(constraints.maxWidth, constraints.maxHeight)
+                            val textScale = if (borderArt == null) 1f else size.width / plainWidth
+                            LaunchedEffect(size, textScale) {
+                                bodySize = size
+                                bodyScale = textScale
+                            }
+                            val spec = pageSpec(typeface, size, textScale, scale, density, viewModel.hasTextFont)
+                            val style = remember(
+                                spec, isFontBold, fontColor, ayahNumberColor, errorHighlightColor,
+                                suraHeaderColor, suraNameColor, suraNameTypeface, suraFrame, borderArt,
+                            ) {
+                                QuranPageStyle(
+                                    typeface = typeface,
+                                    textSize = spec.baseTextSize * spec.fontScale,
+                                    baseTextSize = spec.baseTextSize,
+                                    horizontalPadding = if (borderArt == null) with(density) { PAGE_PADDING.toPx() } else 0f,
+                                    isBold = isFontBold,
+                                    fontColor = fontColor.toArgb(),
+                                    ayahNumberColor = ayahNumberColor.toArgb(),
+                                    errorColor = errorHighlightColor.toArgb(),
+                                    suraHeaderColor = suraHeaderColor.takeIf { it != Color.Unspecified }?.toArgb(),
+                                    suraNameColor = suraNameColor.toArgb(),
+                                    suraNameTypeface = suraNameTypeface,
+                                    // The name is a drawing with room around it in Hafs, and text in the others.
+                                    suraNameScale = if (viewModel.hasTextFont) 1f else 1.4f,
+                                    suraHeader = suraFrame.image?.let { viewModel.getBitmap(context, it) },
+                                    isSuraHeaderSilhouette = suraFrame.isSilhouette,
+                                    basmala = viewModel.getBitmap(context, R.drawable.basmala),
+                                    basmalaText = viewModel::basmalaOf,
+                                    isBoldApart = viewModel.hasTextFont,
+                                )
+                            }
+                            CanvasQuranPage(
+                                page = page,
+                                layout = remember(page, spec) { cache.obtain(index, page, spec) },
+                                style = style,
+                                isScrollable = scale > 1f,
+                                shownAya = (surahIdToHighlight to ayaNumberInSuraToHighlight)
+                                    .takeIf { surahIdToHighlight != -1 && ayaNumberInSuraToHighlight != -1 },
+                                bookmarks = bookmarks,
+                                ranges = highlightedRanges,
+                                errorWords = errorWordLocations,
+                                highlightType = highlightType,
+                                highlightColor = highlightColor,
+                                bookmarkColor = bookmarkHighlightColor,
+                                onWordLongPressed = onWordLongPressed,
+                                onWordClicked = onWordClicked,
+                                onPageTap = onPageTap,
+                            )
+                        }
                     }
-                    CanvasQuranPage(
-                        page = page,
-                        layout = remember(page, spec) { cache.obtain(index, page, spec) },
-                        style = style,
-                        isScrollable = scale > 1f,
-                        shownAya = (surahIdToHighlight to ayaNumberInSuraToHighlight)
-                            .takeIf { surahIdToHighlight != -1 && ayaNumberInSuraToHighlight != -1 },
-                        bookmarks = bookmarks,
-                        errorWords = errorWordLocations,
-                        highlightType = highlightType,
-                        highlightColor = highlightColor,
-                        bookmarkColor = bookmarkHighlightColor,
-                        onWordLongPressed = onWordLongPressed,
-                        onWordClicked = onWordClicked,
-                        onPageTap = onPageTap,
-                    )
                 }
             }
         }
     }
 }
 
-private fun pageSpec(typeface: Typeface, size: IntSize, scale: Float, density: Density) =
+private fun pageSpec(
+    typeface: Typeface,
+    size: IntSize,
+    textScale: Float,
+    scale: Float,
+    density: Density,
+    hasTextFont: Boolean,
+) =
     with(density) {
+        val textSize = BASE_TEXT_SIZE_DP.dp.toPx() * textScale
         QuranPageSpec(
             typeface = typeface,
             size = size,
-            baseTextSize = BASE_TEXT_SIZE_DP.dp.toPx(),
-            wordGap = WORD_GAP_DP.dp.toPx(),
+            baseTextSize = textSize,
+            wordGap = if (hasTextFont) textSize * TEXT_FONT_WORD_GAP else WORD_GAP_DP.dp.toPx(),
             fontScale = scale,
+            minReflowGap = if (hasTextFont) TEXT_FONT_WORD_GAP else MIN_REFLOW_GAP,
         )
     }
 
@@ -318,7 +368,7 @@ internal fun QuranPagerScaffold(
                             page = pagerState.currentPage + 1,
                             background = fontColor,
                             foreground = pageBackground,
-                            load = { viewModel.quranRepository.getQuarters(context) },
+                            load = { viewModel.quranRepository.getQuarters(context, quranPagesVersion) },
                         )
                     }
                 }
@@ -413,6 +463,7 @@ private fun CanvasQuranPage(
     isScrollable: Boolean,
     shownAya: Pair<Int, Int>?,
     bookmarks: Set<Pair<Int, Int>>,
+    ranges: List<QuranAyaRange>,
     errorWords: Set<String>,
     highlightType: Int,
     highlightColor: Color,
@@ -434,6 +485,7 @@ private fun CanvasQuranPage(
         selectedAya = selectedAya,
         shownAya = shownAya,
         bookmarks = bookmarks,
+        ranges = ranges,
         color = highlightColor.toArgb(),
         bookmarkColor = bookmarkColor.toArgb(),
     )

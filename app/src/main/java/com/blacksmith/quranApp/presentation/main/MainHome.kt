@@ -793,7 +793,7 @@ fun Content(context: Context = LocalContext.current, viewModel: MainViewModel) {
                     QuranConstants.VERSION_SUSI to stringResource(R.string.mushaf_susi),
                 ),
                 selected = viewModel.quranPagesVersion,
-                perRow = 3,
+                perRow = 1,
                 onSelect = { viewModel.quranPagesVersion = it },
             )
 

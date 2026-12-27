@@ -15,16 +15,20 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.blacksmith.quranlib.R
 import com.blacksmith.quranlib.data.useCase.QuranSetupState
 import com.blacksmith.quranlib.data.util.QuranConstants
@@ -74,6 +78,14 @@ fun QuranDataGuard(
     }
 
     val state = setupViewModel.state
+    // Cut while the phone was locked: it goes on by itself.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (setupViewModel.state is QuranSetupState.Error) {
+            setupViewModel.retry(context, versionNumber, needsFonts)
+        }
+    }
+    if (state is QuranSetupState.Downloading || state is QuranSetupState.Extracting) KeepScreenOn()
+
     if (loadingContent != null && state !is QuranSetupState.Done && state !is QuranSetupState.Error) {
         loadingContent((state as? QuranSetupState.Downloading)?.let { it.progress / 100f })
         return
@@ -100,6 +112,17 @@ fun QuranDataGuard(
             message = s.message,
             onRetry = { setupViewModel.retry(context, versionNumber, needsFonts) },
         )
+    }
+}
+
+/** With the screen off the phone may cut the download. */
+@Composable
+private fun KeepScreenOn() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val before = view.keepScreenOn
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = before }
     }
 }
 

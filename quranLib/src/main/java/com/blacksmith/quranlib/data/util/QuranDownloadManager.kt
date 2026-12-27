@@ -5,13 +5,13 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
 import com.blacksmith.quranlib.R
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.zip.ZipInputStream
 
 /**
@@ -166,16 +166,23 @@ object QuranDownloadManager {
         onExtracting: suspend () -> Unit,
     ) = withContext(Dispatchers.IO) {
         destDir.mkdirs()
-        val zipFile = File(context.cacheDir, "quran_dl_${System.currentTimeMillis()}.zip")
-        try {
-            if (!copyBundled(context, url, zipFile)) downloadFile(url, zipFile, onProgress)
-            onExtracting()
-            unzip(zipFile, destDir)
-        } finally {
-            // Always delete the zip to free space
-            zipFile.delete()
+        // One at a time: they all write the same file.
+        downloads.withLock {
+            // The same name each time, so that a cut download is found again.
+            val zipFile = File(context.cacheDir, "quran_dl_" + url.substringAfterLast('/'))
+            val download = ResumableDownload(url, zipFile)
+            if (!copyBundled(context, url, zipFile)) download.run(onProgress)
+            try {
+                onExtracting()
+                unzip(zipFile, destDir)
+            } finally {
+                // Always delete the zip to free space
+                download.delete()
+            }
         }
     }
+
+    private val downloads = Mutex()
 
     /** An app can ship a file instead of downloading it, in `assets/quran/` with the same name. */
     private fun copyBundled(context: Context, url: String, dest: File): Boolean = try {
@@ -187,44 +194,10 @@ object QuranDownloadManager {
         false
     }
 
-    private suspend fun downloadFile(
-        url: String,
-        dest: File,
-        onProgress: suspend (Int) -> Unit,
-    ) = withContext(Dispatchers.IO) {
-        val conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = 30_000
-        conn.readTimeout = 60_000
-        conn.connect()
-        val totalBytes = conn.contentLengthLong.takeIf { it > 0 } ?: -1L
-        try {
-            conn.inputStream.use { input ->
-                FileOutputStream(dest).use { out ->
-                    val buffer = ByteArray(8 * 1024)
-                    var downloaded = 0L
-                    var lastPct = -1
-                    var n: Int
-                    while (input.read(buffer).also { n = it } != -1) {
-                        out.write(buffer, 0, n)
-                        downloaded += n
-                        if (totalBytes > 0) {
-                            val pct = ((downloaded * 100) / totalBytes).toInt().coerceIn(0, 99)
-                            if (pct != lastPct) {
-                                lastPct = pct
-                                onProgress(pct)
-                            }
-                        }
-                    }
-                }
-            }
-        } finally {
-            conn.disconnect()
-        }
-    }
-
     private fun unzip(zipFile: File, destDir: File) {
         ZipInputStream(zipFile.inputStream().buffered()).use { zis ->
             var entry = zis.nextEntry
+            if (entry == null) throw IOException("${zipFile.name} is not a zip")
             while (entry != null) {
                 val outFile = File(destDir, entry.name)
                 if (entry.isDirectory) {

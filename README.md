@@ -328,6 +328,8 @@ On subsequent launches, the assets are already in internal storage and the conte
 
 If a download fails, an error screen is shown with a **retry button**.
 
+The download belongs to the app, not to the screen: it goes on when the user leaves the screen, and the screen shows where it is when it is opened again. To keep it going while the app is in the background, run a foreground service of your own meanwhile.
+
 ---
 
 ## License

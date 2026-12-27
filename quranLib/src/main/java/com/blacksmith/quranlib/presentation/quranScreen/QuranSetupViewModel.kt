@@ -8,9 +8,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.blacksmith.quranlib.R
 import com.blacksmith.quranlib.data.useCase.QuranSetupState
+import com.blacksmith.quranlib.data.useCase.SharedSetups
 import com.blacksmith.quranlib.data.util.QuranDownloadManager
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 
 @HiltViewModel
@@ -19,8 +23,8 @@ class QuranSetupViewModel @Inject constructor() : ViewModel() {
     var state by mutableStateOf<QuranSetupState>(QuranSetupState.Idle)
         private set
 
-    /** Prevents duplicate setup launches. Reset on [retry]. */
-    private var setupStarted = false
+    /** Follows the setup. The setup itself goes on when the screen is left. */
+    private var following: Job? = null
 
     /**
      * Checks whether required files are present and downloads them if not.
@@ -29,7 +33,7 @@ class QuranSetupViewModel @Inject constructor() : ViewModel() {
      * @param needsFonts     false when only DB + JSON are needed (e.g., search / index screens)
      */
     fun checkAndSetup(context: Context, versionNumber: Int, needsFonts: Boolean = true) {
-        if (setupStarted) return
+        following?.cancel()
         val alreadyReady = if (needsFonts)
             QuranDownloadManager.isAllReady(context, versionNumber)
         else
@@ -38,59 +42,68 @@ class QuranSetupViewModel @Inject constructor() : ViewModel() {
             state = QuranSetupState.Done
             return
         }
-        setupStarted = true
 
-        viewModelScope.launch {
-            try {
-                // ── 1. Database ──────────────────────────────────────────────
-                if (!QuranDownloadManager.isDbReady(context, versionNumber)) {
-                    runStep(context.getString(R.string.downloading_quran_data)) { onProg, onExt ->
-                        QuranDownloadManager.setupDb(context, onProg, onExt, versionNumber)
-                    }
+        // The setup outlives the screen: it must not hold its context. The texts are read here,
+        // in the language of the screen.
+        val app = context.applicationContext
+        val dataLabel = context.getString(R.string.downloading_quran_data)
+        val fontsLabel = context.getString(R.string.downloading_quran_fonts)
+        val setup = setups.start(
+            key = versionNumber to needsFonts,
+            errorMessage = context.getString(R.string.error_while_downloading_files),
+        ) { publish ->
+            // ── 1. Database ──────────────────────────────────────────────────
+            runStep(dataLabel, publish, { QuranDownloadManager.isDbReady(app, versionNumber) }) { onProg, onExt ->
+                QuranDownloadManager.setupDb(app, onProg, onExt, versionNumber)
+            }
+            // ── 2. Quran JSON ────────────────────────────────────────────────
+            if (QuranDownloadManager.needsJson(versionNumber)) {
+                runStep(dataLabel, publish, { QuranDownloadManager.isJsonReady(app) }) { onProg, onExt ->
+                    QuranDownloadManager.setupJson(app, onProg, onExt)
                 }
-                // ── 2. Quran JSON ────────────────────────────────────────────
-                if (QuranDownloadManager.needsJson(versionNumber) && !QuranDownloadManager.isJsonReady(context)) {
-                    runStep(context.getString(R.string.downloading_quran_data)) { onProg, onExt ->
-                        QuranDownloadManager.setupJson(context, onProg, onExt)
-                    }
+            }
+            // ── 3. Fonts (only when rendering pages) ─────────────────────────
+            if (needsFonts) {
+                runStep(fontsLabel, publish, { QuranDownloadManager.isFontsReady(app, versionNumber) }) { onProg, onExt ->
+                    QuranDownloadManager.setupFonts(app, versionNumber, onProg, onExt)
                 }
-                // ── 3. Fonts (only when rendering pages) ─────────────────────
-                if (needsFonts && !QuranDownloadManager.isFontsReady(context, versionNumber)) {
-                    runStep(context.getString(R.string.downloading_quran_fonts)) { onProg, onExt ->
-                        QuranDownloadManager.setupFonts(context, versionNumber, onProg, onExt)
-                    }
-                }
-
-                state = QuranSetupState.Done
-                setupStarted = false   // another version may be asked for
-
-            } catch (e: Exception) {
-                state = QuranSetupState.Error(e.message ?: context.getString(R.string.error_while_downloading_files))
-                setupStarted = false   // allow retry
             }
         }
+        following = viewModelScope.launch { setup.collect { state = it } }
     }
 
     /** Resets state so [checkAndSetup] can be called again after an error. */
     fun retry(context: Context, versionNumber: Int, needsFonts: Boolean = true) {
-        setupStarted = false
         state = QuranSetupState.Idle
         checkAndSetup(context, versionNumber, needsFonts)
     }
 
     // ─────────────────────────────────────────────────────────────────────────
 
-    private suspend fun runStep(
-        label: String,
-        block: suspend (
-            onProgress: suspend (Int) -> Unit,
-            onExtracting: suspend () -> Unit,
-        ) -> Unit,
-    ) {
-        state = QuranSetupState.Downloading(label, 0)
-        block(
-            { pct -> state = QuranSetupState.Downloading(label, pct) },
-            {       state = QuranSetupState.Extracting },
-        )
+    private companion object {
+        val setups = SharedSetups<Pair<Int, Boolean>>()
+
+        /** Two setups may need the same file: the second finds it ready. */
+        val steps = Mutex()
+
+        suspend fun runStep(
+            label: String,
+            publish: (QuranSetupState) -> Unit,
+            isReady: () -> Boolean,
+            block: suspend (
+                onProgress: suspend (Int) -> Unit,
+                onExtracting: suspend () -> Unit,
+            ) -> Unit,
+        ) {
+            if (isReady()) return
+            publish(QuranSetupState.Downloading(label, 0))
+            steps.withLock {
+                if (isReady()) return
+                block(
+                    { pct -> publish(QuranSetupState.Downloading(label, pct)) },
+                    { publish(QuranSetupState.Extracting) },
+                )
+            }
+        }
     }
 }

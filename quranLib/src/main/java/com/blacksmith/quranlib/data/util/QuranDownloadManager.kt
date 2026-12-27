@@ -33,6 +33,8 @@ object QuranDownloadManager {
     const val QURAN_JSON_FILE_NAME = "quran/quran.json"
     const val FONTS_PRINT_1441_NORMAL_PATH = "fonts/1441normal"
     const val FONTS_PRINT_1441_COLORED_PATH = "fonts/1441colored"
+    /** Raise it each time the file at [QURAN_DB_URL] is replaced, for phones to download it again. */
+    private const val DB_VERSION = 2
     const val QURAN_DB_URL =
         "https://quran-iqraa-bucket.s3.us-east-2.amazonaws.com/app/quran/assets/quranDB.zip"
     const val QURAN_JSON_URL =
@@ -52,12 +54,20 @@ object QuranDownloadManager {
     )
 
     /**
-     * True when the database is there and has the Mushaf of [version]. A phone may have an older
-     * one, from before that riwaya was added: it is then downloaded again.
+     * True when the database is the current one ([DB_VERSION]) and has the Mushaf of [version].
+     * Otherwise it is downloaded again.
      */
     fun isDbReady(context: Context, version: Int = QuranConstants.VERSION_KING_FAHD_1441): Boolean =
+        isDbUsable(context, version) &&
+            dbVersionMarker(context).let { it.exists() && it.readText() == DB_VERSION.toString() }
+
+    /** True when there is a database, maybe an old one, that has the Mushaf of [version]. */
+    private fun isDbUsable(context: Context, version: Int): Boolean =
         dbFile(context).exists() &&
             Riwaya.of(version).let { it == null || hasRiwaya(dbFile(context), it) }
+
+    /** Holds the [DB_VERSION] of the downloaded database. */
+    private fun dbVersionMarker(context: Context): File = File(context.filesDir, ".quran_db_version")
 
     private fun hasRiwaya(db: File, riwaya: Riwaya): Boolean = try {
         SQLiteDatabase.openDatabase(db.path, null, SQLiteDatabase.OPEN_READONLY).use {
@@ -125,7 +135,11 @@ object QuranDownloadManager {
                 }
                 dest.parentFile?.mkdirs()
                 if (!downloaded.renameTo(dest)) throw IOException("quran.db was not replaced")
+                dbVersionMarker(context).writeText(DB_VERSION.toString())
             }
+        } catch (e: IOException) {
+            // An old database is better than none, as with no network. It is asked for again later.
+            if (!isDbUsable(context, version)) throw e
         } finally {
             tempDir.deleteRecursively()
         }

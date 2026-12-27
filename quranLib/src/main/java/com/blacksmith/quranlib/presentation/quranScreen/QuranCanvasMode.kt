@@ -34,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -75,6 +76,7 @@ import com.blacksmith.quranlib.presentation.theme.amiri_quran
 import com.blacksmith.quranlib.presentation.theme.colorPrimary
 import com.blacksmith.quranlib.presentation.theme.colorPrimaryMoreLight
 import com.blacksmith.quranlib.presentation.theme.red_light
+import kotlinx.coroutines.flow.first
 
 private val PAGE_PADDING = 10.dp
 
@@ -98,6 +100,12 @@ internal const val PAGE_TURN_THRESHOLD = 0.2f
  *                        scrolls down; every page keeps its own words.
  * @param highlightedRanges Ayas highlighted together, each range in its own colour, such as a daily
  *                        portion. Bookmarks and the selection are drawn over them.
+ * @param errorBackgroundColor Drawn behind the [errorWordLocations], when specified: the letters of the
+ *                        tajweed fonts have colours of their own, and do not take another.
+ * @param hiddenWordLocations Words (`surah:aya:word`) that are not drawn, for a reader who tests what is
+ *                        memorized. Their places stay empty, and still take taps.
+ * @param focusedWordLocation One word drawn over [focusedWordColor], such as the word that is being read.
+ *                        An enlarged page scrolls to keep it in sight.
  * @param showHeader      Shows the juz and surah names above every page.
  * @param headerColor     Colour of those names; [fontColor] when unspecified.
  * @param showQuarterToast Names the hizb, or its quarter, half or three quarters, in a short message
@@ -135,6 +143,10 @@ fun QuranPageCanvasModeScreen(
     highlightedRanges: List<QuranAyaRange> = emptyList(),
     errorWordLocations: Set<String> = emptySet(),
     errorHighlightColor: Color = Color(0xFFE53935),
+    errorBackgroundColor: Color = Color.Unspecified,
+    hiddenWordLocations: Set<String> = emptySet(),
+    focusedWordLocation: String? = null,
+    focusedWordColor: Color = colorPrimaryMoreLight,
     fontScale: Float = 1f,
     showHeader: Boolean = true,
     headerColor: Color = Color.Unspecified,
@@ -272,6 +284,10 @@ fun QuranPageCanvasModeScreen(
                                 bookmarks = bookmarks,
                                 ranges = highlightedRanges,
                                 errorWords = errorWordLocations,
+                                errorBackgroundColor = errorBackgroundColor,
+                                hiddenWords = hiddenWordLocations,
+                                focusedWord = focusedWordLocation,
+                                focusedWordColor = focusedWordColor,
                                 highlightType = highlightType,
                                 highlightColor = highlightColor,
                                 bookmarkColor = bookmarkHighlightColor,
@@ -465,6 +481,10 @@ private fun CanvasQuranPage(
     bookmarks: Set<Pair<Int, Int>>,
     ranges: List<QuranAyaRange>,
     errorWords: Set<String>,
+    errorBackgroundColor: Color,
+    hiddenWords: Set<String>,
+    focusedWord: String?,
+    focusedWordColor: Color,
     highlightType: Int,
     highlightColor: Color,
     bookmarkColor: Color,
@@ -488,6 +508,11 @@ private fun CanvasQuranPage(
         ranges = ranges,
         color = highlightColor.toArgb(),
         bookmarkColor = bookmarkColor.toArgb(),
+        errorWords = if (errorBackgroundColor == Color.Unspecified) emptySet() else errorWords,
+        errorBackgroundColor = errorBackgroundColor.toArgb(),
+        hiddenWords = hiddenWords,
+        focusedWord = focusedWord,
+        focusedWordColor = focusedWordColor.toArgb(),
     )
 
     // An enlarged page opens at its top, or at the aya highlighted from outside.
@@ -497,6 +522,16 @@ private fun CanvasQuranPage(
         layout.lines.firstOrNull { line ->
             line.words.any { it.word.surahId == shownAya.first && it.word.ayah == shownAya.second }
         }?.let { scroll.scrollTo(it.top.toInt()) }
+    }
+    LaunchedEffect(layout, focusedWord) {
+        if (!isScrollable || focusedWord == null) return@LaunchedEffect
+        val line = layout.lines.firstOrNull { line ->
+            line.words.any { it.word.location == focusedWord }
+        } ?: return@LaunchedEffect
+        // Known after the page is measured.
+        val viewport = snapshotFlow { scroll.viewportSize }.first { it > 0 }
+        val target = scrollToShow(line, scroll.value, viewport)
+        if (target != scroll.value) scroll.animateScrollTo(target)
     }
 
     Box(
@@ -555,7 +590,7 @@ private fun CanvasQuranPage(
                     )
                 },
         ) {
-            drawIntoCanvas { painter.draw(it.nativeCanvas, layout, errorWords) }
+            drawIntoCanvas { painter.draw(it.nativeCanvas, layout, errorWords, hiddenWords) }
         }
     }
 }

@@ -69,6 +69,17 @@ internal class LineLayout(
     val baseline: Float get() = top + height * 0.78f
 }
 
+/** Where to scroll a page to, from [scroll], so that [line] is in sight with the lines around it. */
+internal fun scrollToShow(line: LineLayout, scroll: Int, viewport: Int): Int {
+    val top = (line.top - line.height).toInt().coerceAtLeast(0)
+    val bottom = (line.bottom + line.height).toInt()
+    return when {
+        top < scroll || bottom - top > viewport -> top
+        bottom > scroll + viewport -> bottom - viewport
+        else -> scroll
+    }
+}
+
 /**
  * Where every word of a page goes, in pixels. Computed once per page and size, and shared by the
  * drawing and the hit-testing.

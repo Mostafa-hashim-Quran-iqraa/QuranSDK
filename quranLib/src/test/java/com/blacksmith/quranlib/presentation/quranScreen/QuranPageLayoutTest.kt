@@ -122,4 +122,16 @@ class QuranPageLayoutTest {
         assertEquals(listOf(5, 6, 4, 7, 3), pagesAround(5, 2))
         assertEquals(listOf(603, 602, 601), pagesAround(603, 2))
     }
+
+    @Test
+    fun `scrolls only as far as shows the line with those around it`() {
+        val l = layout((1..15).map { n -> line(n, (0..6).map { word(n * 10 + it) }) }, 2f)
+        val height = l.lines[0].height
+        val (first, middle, last) = listOf(l.lines.first(), l.lines[10], l.lines.last())
+        assertEquals(0, scrollToShow(first, 500, 640))
+        assertEquals((middle.bottom + height).toInt() - 640, scrollToShow(middle, 0, 640))
+        val there = (middle.top - 3 * height).toInt()
+        assertEquals(there, scrollToShow(middle, there, 640))
+        assertTrue(scrollToShow(last, 0, 640) >= l.height.toInt() - 640)
+    }
 }

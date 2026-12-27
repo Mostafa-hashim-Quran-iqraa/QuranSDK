@@ -94,19 +94,32 @@ internal class QuranPagePainter(private val pageStyle: QuranPageStyle) {
         colorFilter = PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN)
     }
 
-    fun draw(canvas: Canvas, layout: QuranPageLayout, errorWords: Set<String>) {
+    /** The places of the [hiddenWords] stay empty. */
+    fun draw(
+        canvas: Canvas,
+        layout: QuranPageLayout,
+        errorWords: Set<String>,
+        hiddenWords: Set<String> = emptySet(),
+    ) {
         for (line in layout.lines) {
             when (line.line.line_type) {
                 LineModel.LINE_TYPE_SURAH_NAME -> drawSuraHeader(canvas, line, layout.width)
                 LineModel.LINE_TYPE_BASMALAH -> drawBasmala(canvas, line, layout.width)
-                else -> drawWords(canvas, line, layout.width, errorWords)
+                else -> drawWords(canvas, line, layout.width, errorWords, hiddenWords)
             }
         }
     }
 
-    private fun drawWords(canvas: Canvas, line: LineLayout, width: Float, errorWords: Set<String>) =
+    private fun drawWords(
+        canvas: Canvas,
+        line: LineLayout,
+        width: Float,
+        errorWords: Set<String>,
+        hiddenWords: Set<String>,
+    ) =
         canvas.squeezed(line, width) {
             for (placed in line.words) {
+                if (placed.word.location in hiddenWords) continue
                 val measured = placed.measured
                 textPaint.color = when {
                     placed.word.isAyahNumber -> pageStyle.ayahNumberColor
@@ -194,13 +207,21 @@ internal data class QuranPageHighlight(
     val ranges: List<QuranAyaRange>,
     val color: Int,
     val bookmarkColor: Int,
+    /** Over [errorBackgroundColor], but not the [hiddenWords]. */
+    val errorWords: Set<String> = emptySet(),
+    val errorBackgroundColor: Int = 0,
+    val hiddenWords: Set<String> = emptySet(),
+    val focusedWord: String? = null,
+    val focusedWordColor: Int = 0,
 )
 
 internal fun drawHighlights(canvas: Canvas, layout: QuranPageLayout, highlight: QuranPageHighlight) {
     val aya = highlight.shownAya
         ?: highlight.selectedAya.takeIf { highlight.highlightType == QuranConstants.HIGHLIGHT_TYPE_AYA }
     val word = highlight.selectedWord.takeIf { highlight.shownAya == null && aya == null }
-    if (aya == null && word == null && highlight.bookmarks.isEmpty() && highlight.ranges.isEmpty()) return
+    if (aya == null && word == null && highlight.focusedWord == null &&
+        highlight.bookmarks.isEmpty() && highlight.ranges.isEmpty() && highlight.errorWords.isEmpty()
+    ) return
     val paint = Paint()
 
     for (line in layout.lines) {
@@ -219,9 +240,17 @@ internal fun drawHighlights(canvas: Canvas, layout: QuranPageLayout, highlight: 
                 .filterKeys { it in highlight.bookmarks }
                 .values.forEach { fill(it, highlight.bookmarkColor) }
         }
+        if (highlight.errorWords.isNotEmpty()) {
+            line.words.filter {
+                it.word.location in highlight.errorWords && it.word.location !in highlight.hiddenWords
+            }.forEach { fill(listOf(it), highlight.errorBackgroundColor) }
+        }
         fill(line.words.filter {
             if (aya != null) it.word.surahId == aya.first && it.word.ayah == aya.second
             else word != null && it.word.location == word.location
         }, highlight.color)
+        if (highlight.focusedWord != null) {
+            fill(line.words.filter { it.word.location == highlight.focusedWord }, highlight.focusedWordColor)
+        }
     }
 }

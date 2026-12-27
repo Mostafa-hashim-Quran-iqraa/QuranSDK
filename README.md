@@ -15,6 +15,7 @@ An Android SDK for rendering the Holy Quran (Mushaf) with full customization —
 - 🖼️ Surah frames and page borders to choose from, or none
 - 🟩 Highlighted ranges of ayas, such as a daily portion
 - 📖 Aya-level and Word-level highlight modes
+- 🙈 Hidden words for memorizing, and a background behind the word being read
 - 🔖 Bookmark support with highlight color
 - 🔍 Arabic text search
 - 📚 Juz index and Surah list
@@ -164,6 +165,10 @@ fun QuranPageCanvasModeScreen(
     highlightedRanges: List<QuranAyaRange> = emptyList(),
     errorWordLocations: Set<String> = emptySet(),
     errorHighlightColor: Color = Color(0xFFE53935),
+    errorBackgroundColor: Color = Color.Unspecified,
+    hiddenWordLocations: Set<String> = emptySet(),
+    focusedWordLocation: String? = null,
+    focusedWordColor: Color = colorPrimaryMoreLight,
     fontScale: Float = 1f,
     showHeader: Boolean = true,
     headerColor: Color = Color.Unspecified,
@@ -207,6 +212,10 @@ fun QuranPageCanvasModeScreen(
 | `highlightedRanges` | `List<QuranAyaRange>` | `emptyList()` | Ayas highlighted together, each range in its own color, also over several pages |
 | `errorWordLocations` | `Set<String>` | `emptySet()` | Set of word location strings to highlight as errors |
 | `errorHighlightColor` | `Color` | Red | Text color for error-marked words |
+| `errorBackgroundColor` | `Color` | `Unspecified` | Drawn behind the error-marked words when specified, for the tajweed fonts: their letters keep their own colors |
+| `hiddenWordLocations` | `Set<String>` | `emptySet()` | Words (`"2:255:3"`: surah, aya, word) that are not drawn, for testing what is memorized. Their places stay empty, and still take taps. The number of an aya is its last word: leave it out to keep the number |
+| `focusedWordLocation` | `String?` | `null` | One word drawn over `focusedWordColor`, such as the word being read. An enlarged page scrolls to keep it in sight |
+| `focusedWordColor` | `Color` | `colorPrimaryMoreLight` | Its background |
 | `fontScale` | `Float` | `1` | Size of the text. At `1` the page is the printed Mushaf's, line by line. Above it, the page's words flow into more lines and the page scrolls; every page keeps its own words |
 | `showHeader` | `Boolean` | `true` | Shows the juz and surah names above the page |
 | `headerColor` | `Color` | `fontColor` | Color of those names |

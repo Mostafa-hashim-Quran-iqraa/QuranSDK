@@ -132,6 +132,10 @@ open class QuranViewModel @Inject constructor(
         ward = newWard
     }
 
+    // ─── Hidden and focused words, for as long as the screen lives ────────────
+    var hiddenWords by mutableStateOf<Set<String>>(emptySet())
+    var focusedWord by mutableStateOf<String?>(null)
+
     var quranPagesVersion by mutableIntStateOf(QuranConstants.VERSION_KING_FAHD_1441)
 
     // ─── Search state ─────────────────────────────────────────────────────────

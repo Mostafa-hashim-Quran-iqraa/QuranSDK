@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -253,6 +254,8 @@ fun Content(
                     .weight(1f)
             ) {
                 var selectedWord by remember { mutableStateOf<WordModel?>(null) }
+                // The long-pressed word, in the aya mode too.
+                var pressedWord by remember { mutableStateOf<WordModel?>(null) }
                 var selectedAyahId by remember { mutableStateOf<Int?>(null) }
                 var selectedSurahId by remember { mutableStateOf<Int?>(null) }
                 var selectedPage by remember { mutableStateOf(0) }
@@ -339,6 +342,9 @@ fun Content(
                             if (it.isBlank()) "#FFE53935" else it
                         }.toColorInt()
                     ),
+                    hiddenWordLocations = viewModel.hiddenWords,
+                    focusedWordLocation = viewModel.focusedWord,
+                    focusedWordColor = Color(viewModel.highlightColor.toColorInt()),
                     pageBackground = bgColor,
                     ayahNumberColor = Color(viewModel.ayahNumberColor.toColorInt()),
                     highlightType = viewModel.highlightType,
@@ -364,6 +370,7 @@ fun Content(
                         } else {
                             selectedWord = wordModel
                         }
+                        pressedWord = wordModel
                         selectedSurahId = wordModel.surahId
                         selectedPage = page
                         selectedWordRectInWindow = wordRectInWindow
@@ -374,6 +381,12 @@ fun Content(
                         viewModel.ayaNumberInSuraToHighlight = -1
                         viewModel.surahIdToHighlight = -1
                         showContextMenu = false
+                        // A tap on the empty place of a hidden word shows it again.
+                        val location = wordModel.location
+                        if (location != null && location in viewModel.hiddenWords) {
+                            viewModel.hiddenWords = viewModel.hiddenWords - location
+                            return@QuranPageCanvasModeScreen
+                        }
                         // If the word is flagged as an error → show bottom sheet
                         val errorEntry =
                             viewModel.errorWords.firstOrNull { it.location == wordModel.location }
@@ -408,6 +421,36 @@ fun Content(
                             isBookmarked = isCurrentBookmarked,
                             isWordMode = viewModel.highlightType == QuranConstants.HIGHLIGHT_TYPE_WORD,
                             hasWard = viewModel.ward != null,
+                            isFocused = pressedWord?.location == viewModel.focusedWord,
+                            hasHidden = viewModel.hiddenWords.isNotEmpty(),
+                            onHideWord = {
+                                pressedWord?.location?.let { viewModel.hiddenWords = viewModel.hiddenWords + it }
+                                showContextMenu = false
+                                selectedWord = null
+                                selectedAyahId = null
+                            },
+                            onHideAya = {
+                                // The aya's number stays, to show where the aya is.
+                                viewModel.hiddenWords = viewModel.hiddenWords + wordsByAyah
+                                    .filterNot { word -> word.wordText.all { it in '٠'..'٩' } }
+                                    .mapNotNull { it.location }
+                                showContextMenu = false
+                                selectedWord = null
+                                selectedAyahId = null
+                            },
+                            onShowAll = {
+                                viewModel.hiddenWords = emptySet()
+                                showContextMenu = false
+                                selectedWord = null
+                                selectedAyahId = null
+                            },
+                            onFocusWord = {
+                                val location = pressedWord?.location
+                                viewModel.focusedWord = location.takeIf { it != viewModel.focusedWord }
+                                showContextMenu = false
+                                selectedWord = null
+                                selectedAyahId = null
+                            },
                             onWardStart = {
                                 val sid = selectedSurahId
                                 val aid = selectedAyahId ?: selectedWord?.ayah
@@ -639,13 +682,39 @@ private fun QuranContextMenu(
     onWardStart: () -> Unit,
     onWardEnd: () -> Unit,
     onWardClear: () -> Unit,
+    isFocused: Boolean,
+    hasHidden: Boolean,
+    onHideWord: () -> Unit,
+    onHideAya: () -> Unit,
+    onShowAll: () -> Unit,
+    onFocusWord: () -> Unit,
 ) {
     Column(
         modifier = Modifier
-            .width(IntrinsicSize.Min)
+            .width(IntrinsicSize.Max)
+            // It scrolls rather than leave the screen.
+            .heightIn(max = 420.dp)
             .background(White, shape = RoundedCornerShape(8.dp))
-            .border(1.dp, Color.LightGray, RoundedCornerShape(8.dp)),
+            .border(1.dp, Color.LightGray, RoundedCornerShape(8.dp))
+            .verticalScroll(rememberScrollState()),
     ) {
+        val wordItems = buildList {
+            add((if (isFocused) "إلغاء تظليل الكلمة" else "تظليل الكلمة") to onFocusWord)
+            add("إخفاء الكلمة" to onHideWord)
+            if (!isWordMode) add("إخفاء الآية" to onHideAya)
+            if (hasHidden) add("إظهار كل الكلمات" to onShowAll)
+        }
+        wordItems.forEach { (label, onClick) ->
+            Text(
+                text = label,
+                color = Black,
+                modifier = Modifier
+                    .wrapContentWidth()
+                    .clickable(onClick = onClick)
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+            )
+            HorizontalDivider(color = Color(0xFFEEEEEE))
+        }
         Text(
             text = "استماع للآية",
             color = Black,
